@@ -58,7 +58,10 @@ export function EffectiveLayout(view: "NowPlaying" | "FullLyrics", layout: Layou
 export function NormalizeFontFamily(value: unknown): string {
   // A local CSS family list only. setProperty supplies the value, never markup.
   // Reject rule delimiters/control characters and CSS functions/URLs entirely.
-  return typeof value === "string" && value.length <= 512 && !/[;{}()\\\x00-\x1f\x7f]/.test(value) ? value.trim() : "";
+  if (typeof value !== "string" || value.length > 512 || /[;{}()\\\x00-\x1f\x7f]/.test(value)) return "";
+  const family = value.trim();
+  // CSS-wide keywords and default cannot be used in the composed font stack.
+  return /^(?:inherit|initial|unset|revert(?:-layer)?|default)$/i.test(family) ? "" : family;
 }
 
 export function ApplyLayoutStyle(root: HTMLElement, layout: LayoutProfile, family: string) {

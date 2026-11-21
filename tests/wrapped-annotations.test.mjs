@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {existsSync} from 'node:fs';
+import {chrome} from './chrome-path.mjs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {buildVocalFixture} from './renderer-fixture.mjs';
 import {runFocusedFixture} from './chromium-focus-harness.mjs';
-const chrome=process.env.CHROME_BIN||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 test('wrapped canonical source retains true gaps/seeks, reading policies, moving owners and independent leading under theme fonts', {skip:!chrome},async()=>{
  const {code,css}=await buildVocalFixture(undefined,false,false,true);
  const script=`(()=>{${code}
@@ -65,7 +64,11 @@ test('wrapped canonical source retains true gaps/seeks, reading policies, moving
     ApplyLayoutStyle(root,{...ClassicLayout,leading:2.5,primaryRatio:1.2},'monospace');v.PrepareSourceWrapping()?.();v.MeasureAnnotations();
     check(root.classList.contains('CustomFontFamily'),'explicit family enables scoped family selector');
     if(before)check(before.every(([spring,position,velocity])=>spring.Position===position&&spring.Velocity===velocity),mode+' typography preserves numeric moving springs');
-    check([...group.querySelectorAll('.Vocals,.SourcePaint,.Letter')].every(element=>getComputedStyle(element).fontFamily==='monospace'),mode+' explicit family beats actual theme descendant important rule');
+    const fontNodes=[...group.querySelectorAll('.Vocals,.SourcePaint,.Letter,.RubyReading')];
+    check(fontNodes.every(element=>getComputedStyle(element).fontFamily==='monospace, sans-serif'),mode+' explicit family beats the theme and includes the generic fallback');
+    root.style.setProperty('--encore-body-font-stack','"Fixture Spotify", sans-serif');
+    ApplyLayoutStyle(root,{...ClassicLayout,leading:2.5,primaryRatio:1.2},'"Missing Fixture Font"');
+    check(fontNodes.every(element=>getComputedStyle(element).fontFamily==='"Missing Fixture Font", "Fixture Spotify", sans-serif'),mode+' missing font uses the Spotify fallback stack');
     check(Math.abs(parseFloat(getComputedStyle(sourceRoot).lineHeight)/parseFloat(getComputedStyle(sourceRoot).fontSize)-2.5)<.01,mode+' independent source leading');
     const above=group.querySelector('.SecondaryText'),ruby=group.querySelector('.RubyReading');
     if(above)check(Math.abs(parseFloat(getComputedStyle(above).lineHeight)/parseFloat(getComputedStyle(above).fontSize)-1.1818181818)<.01,'Above keeps original independent leading');

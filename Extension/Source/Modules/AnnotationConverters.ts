@@ -142,6 +142,8 @@ export function ReconcileSourceOwners(voice: LyricVoice, tokens: readonly Displa
   return result;
 }
 
+const meetsAsWord = (left: string, right: string) => /[\p{L}\p{N}]$/u.test(left) && /^[\p{L}\p{N}]/u.test(right);
+
 export async function ConvertVoice(voice: LyricVoice, language: AnnotationLanguage, options: AnnotationOptions, signal: AbortSignal): Promise<readonly DisplayRun[]> {
   if (signal.aborted) return [];
   if (language === "Japanese") {
@@ -159,13 +161,18 @@ export async function ConvertVoice(voice: LyricVoice, language: AnnotationLangua
   }
   const runs = LayoutVoice(voice);
   const result: DisplayRun[] = [];
-  for (const original of runs) {
+  for (const [index, original] of runs.entries()) {
     if (signal.aborted) return [];
     let text: string;
     if (language === "Chinese") {
       const { default: pinyin } = await import("@Pinyin/Source/main.ts");
       if (signal.aborted) return [];
-      text = (await pinyin(original.Text, { segment: false, group: true })).join("-");
+      const parts = (await pinyin(original.Text, { segment: false, group: true })).map(item => item[0] ?? "");
+      text = parts.reduce((joined, part) => joined + (meetsAsWord(joined, part) ? " " : "") + part, "");
+      const previous = result.at(-1);
+      // Split pinyin at Han boundaries while leaving split Latin words joined.
+      if (previous && meetsAsWord(previous.Text, text) &&
+        (/\p{Script=Han}$/u.test(runs[index - 1].Text) || /^\p{Script=Han}/u.test(original.Text))) previous.IsPartOfWord = false;
     } else {
       const { default: aromanize } = await import("@Spices/Spicetify/Services/Player/Aromanize.ts");
       if (signal.aborted) return [];

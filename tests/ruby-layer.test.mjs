@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { existsSync } from 'node:fs';
+import { chrome } from './chrome-path.mjs';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { buildVocalFixture } from './renderer-fixture.mjs';
 import { runFocusedFixture } from './chromium-focus-harness.mjs';
-const chrome=process.env.CHROME_BIN||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 
 test('ruby keeps canonical primary paint/springs/emphasis and uses bounded source-spacing-preserving overhang', {skip:!chrome},async()=>{
   const {code,css}=await buildVocalFixture();
@@ -284,10 +283,10 @@ test('ruby keeps canonical primary paint/springs/emphasis and uses bounded sourc
       controller.SetAnnotations(settings,undefined,runs,0);controller.MeasureAnnotations();
       const layer=controller.ruby,oldItems=[...layer.reserved];check(oldItems.length>0,'fixture owns source item clearance before replacement');
       controller.SetProjection(fixtureModule.LayoutVoice(voice).map(run=>({...run})),0);
-      check(layer.reserved.size===0&&layer.marginKeys.size===0&&oldItems.every(item=>!item.isConnected),'source replacement releases detached margin owners');
+      check(layer.reserved.size===0&&oldItems.every(item=>!item.isConnected&&!item.style.marginBlockStart)&&!group.querySelector('[style*="margin-block-start"]'),'source replacement clears margins from old and rebuilt items');
       controller.MeasureAnnotations();check(layer.entries.every(entry=>entry.pieces?.every(piece=>piece.parent.isConnected)),'new source offsets remap current nodes');
       const beforeEmphasis=[...layer.reserved];controller.SetRendering({...profile,emphasis:false},0);
-      check(layer.reserved.size===0&&layer.marginKeys.size===0&&beforeEmphasis.every(item=>!layer.marginKeys.has(item)),'emphasis rebuild releases prior source references');
+      check(layer.reserved.size===0&&beforeEmphasis.every(item=>!item.style.marginBlockStart)&&!group.querySelector('[style*="margin-block-start"]'),'emphasis rebuild releases prior margin owners and clears inline clearance');
       controller.MeasureAnnotations(1);check(layer.entries.some(entry=>!entry.host.hidden),'font invalidation after source rebuild keeps mapped readings');
       controller.SetAnnotations(NormalizeAnnotations(),undefined,undefined,0);controller.MeasureAnnotations(2);
       check(!group.querySelector('.RubyVocals')&&!group.querySelector('[style*="margin-block-start"]'),'Off removes rebuilt source clearance/layer');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import * as sass from 'sass';
 import {transformSync} from 'esbuild';
 import {buildCornerFixture} from './corner-controls-fixture.mjs';
 import {runFocusedFixture} from './chromium-focus-harness.mjs';
+import {chrome} from './chrome-path.mjs';
 
 test('shared quick-setting writes preserve modal storage, other scopes, and rounded step bounds', async () => {
   const code = await buildCornerFixture(false);
@@ -110,7 +111,6 @@ test('Contained keeps public close, no-song handling and cleanup without the hov
   }
 });
 
-const chrome=process.env.CHROME_BIN||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 test('corner controls: native layout, menus, modal parity, keyboard, fullscreen and teardown', {skip:!chrome}, async()=>{
   const code=await buildCornerFixture();
   // Theme button radii remain intentional, including on provider and All

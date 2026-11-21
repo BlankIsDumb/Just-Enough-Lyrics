@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build, transformSync } from 'esbuild';
 import { compareCandidates, hasWordTiming } from '../Extension/Spices/Spicetify/Services/Player/ProviderFormats.mjs';
 import { runFocusedFixture } from './chromium-focus-harness.mjs';
+import { chrome } from './chrome-path.mjs';
 import { buildVocalFixture } from './renderer-fixture.mjs';
 
 const module = await build({ stdin: { contents: `
@@ -381,8 +382,6 @@ for (const provider of providers) for (const pinned of [false, true]) {
   });
 }
 
-const chrome = process.env.CHROME_BIN || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 test('real renderer holds a completed group in silence, preserves dots and uses the saved Line effects', { skip: !chrome }, async () => {
   const { code, css } = await buildVocalFixture(undefined, true, false, true, true);
   const projected = SelectCompensatedLyrics([rich('Musixmatch', 5, rows)], defaults);

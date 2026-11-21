@@ -26,8 +26,9 @@ export function CreateTextChild(root: HTMLElement, document: LyricDocument, voic
 export const IsTimedChild = (child: TextChild): child is SyllableVocals | LineVocals => !(child instanceof StaticVocals);
 
 type ReadingEntry = { metrics?: { width: number; height: number; inkTop: number; inkBottom: number }; pieces?: { range: () => Range; parent: HTMLElement }[]; root: HTMLElement; host: HTMLElement; child: TextChild; start: number; end: number; owner: string; run: DisplayRun };
-type ReadingBox = { entry: ReadingEntry; left: number; right: number; top: number; bottom: number; width: number; height: number; inkTop: number; inkBottom: number };
+type ReadingBox = { entry: ReadingEntry; anchor: HTMLElement; left: number; right: number; top: number; bottom: number; width: number; height: number; inkTop: number; inkBottom: number };
 type SourceRow = { top: number; bottom: number; index: number };
+type FlexRow = { top: number; bottom: number; items: HTMLElement[]; inkBottom?: number; margins?: number[] };
 
 // This layer owns readings/layout ONLY. The controller retains its original
 // primary renderer, DOM, gradient boxes and springs when ruby arrives or leaves.
@@ -44,7 +45,6 @@ export class RubyVocals {
   private mapping?: ReturnType<RubyVocals['sourceOffsets']>;
   private metricsKey = "";
   private reserved = new Set<HTMLElement>();
-  private marginKeys = new Map<HTMLElement, string>();
   private profile: RenderingProfile;
   private readingEmphasis: boolean;
   private click: (event: MouseEvent) => void;
@@ -105,8 +105,12 @@ export class RubyVocals {
     }
   }
   HasReadings() { return this.entries.length > 0; }
+  private clearMargins() {
+    for (const item of this.reserved) item.style.removeProperty("margin-block-start");
+    this.reserved.clear();
+  }
   private clearLineLayout(remove = false) {
-    for (const [item, spacer] of this.wrappedSpacers) {
+    for (const spacer of this.wrappedSpacers.values()) {
       if (remove) spacer.remove(); else spacer.hidden = true;
     }
     if (remove) this.wrappedSpacers.clear();
@@ -119,8 +123,7 @@ export class RubyVocals {
     this.fitKey = "";
     if (sourceChanged) {
       this.mapped = false; this.mapping = undefined;
-      for(const item of this.reserved)item.style.removeProperty("margin-block-start");
-      this.reserved.clear();this.marginKeys.clear();
+      this.clearMargins();
       this.clearLineLayout(true);
       for (const entry of this.entries) entry.pieces = undefined;
     }
@@ -301,12 +304,11 @@ export class RubyVocals {
       style.setProperty(property,`${Math.round(value*1000)/1000}px`);return true;
     };
     const factors = new Map<ReadingEntry, number>(), placements = new Map<ReadingEntry, number>();
-    const items = [...this.primaryRoot.children] as HTMLElement[];
-
-    const sourceRects=new Map<ReadingEntry,{left:number;right:number;top:number;bottom:number}[]>();
+    const sourceRects=new Map<ReadingEntry,{parent:HTMLElement;left:number;right:number;top:number;bottom:number}[]>();
     const line = isLine ? this.primaryRoot.querySelector<HTMLElement>(".Line, .Static") : undefined;
     let sourceRows: SourceRow[] = [], lineHeight = 0, lineContentHeight = 0, lineContentWidth = 0, lineContentTop = 0;
     const wrappedRows = new Map<HTMLElement, { rows: SourceRow[]; top: number; height: number; width: number; step: number }>();
+    const flexAnchors = new Map<ReadingEntry, { row: FlexRow; free: number }>();
     const makeBoxes = () => {
       boxes=[];
       for(const entry of this.entries){
@@ -314,7 +316,7 @@ export class RubyVocals {
         const ordered=[...rects].sort((a,b)=>a.top-b.top),first=ordered.filter(rect=>rect.top<ordered[0].bottom-1);
         const left=Math.min(...first.map(rect=>rect.left)),right=Math.max(...first.map(rect=>rect.right));
         if(right<=0||left>=width)continue;
-        boxes.push({entry,left:Math.max(0,left),right:Math.min(width,right),top:Math.min(...first.map(rect=>rect.top)),bottom:Math.max(...first.map(rect=>rect.bottom)),...entry.metrics});
+        boxes.push({entry,anchor:ordered[0].parent,left:Math.max(0,left),right:Math.min(width,right),top:ordered[0].top,bottom:Math.max(...first.map(rect=>rect.bottom)),...entry.metrics});
       }
     };
     let unsupportedTransform = false;
@@ -328,7 +330,7 @@ export class RubyVocals {
         if(!entry.pieces||!entry.metrics)continue;
         const rects=entry.pieces.flatMap(piece=>{
           return [...piece.range().getClientRects()].filter(rect=>rect.width>0&&rect.height>0).map(rect=>{
-            const rest=frame(rect,piece.parent);return {left:rest.left-owner.left,right:rest.right-owner.left,top:rest.top-owner.top,bottom:rest.bottom-owner.top};
+            const rest=frame(rect,piece.parent);return {parent:piece.parent,left:rest.left-owner.left,right:rest.right-owner.left,top:rest.top-owner.top,bottom:rest.bottom-owner.top};
           });
         });sourceRects.set(entry,rects);
       }
@@ -348,6 +350,12 @@ export class RubyVocals {
         // voices cross this write barrier before any source geometry is read.
         // The existing text nodes, gradient owner and springs remain untouched.
         this.clearLineLayout();
+        // A top-level margin shifts its whole container and cancels out of
+        // interior gap measurements. Clear only margins that changed row gaps.
+        for (const item of this.reserved) if (item.parentElement !== this.primaryRoot) {
+          item.style.removeProperty("margin-block-start");
+          this.reserved.delete(item);
+        }
         if(freshMetrics)for(const entry of this.entries){
           if(entry.host.hidden)entry.host.hidden=false;
           if(entry.root.style.getPropertyValue("--ruby-fit")!=="1")entry.root.style.setProperty("--ruby-fit","1");
@@ -374,6 +382,60 @@ export class RubyVocals {
             }
             rows.sort((a,b)=>a.top-b.top).forEach((row,index)=>row.index=index);
             if(rows.length>1&&step>0)wrappedRows.set(item,{rows,top:bounds.top-owner.top,height:bounds.height,width:bounds.width,step});
+          }
+          const flexRows = new Map<HTMLElement, Map<HTMLElement, { row: FlexRow; previous: FlexRow }>>();
+          for (const box of boxes) {
+            let item = box.anchor;
+            // Reserve at the innermost row that has a predecessor. First rows
+            // fall through to the containing flex row or the top-level margin.
+            for (let parent = item.parentElement; parent && parent !== this.primaryRoot; parent = item.parentElement) {
+              const wrapped = wrappedRows.get(parent);
+              if (wrapped && box.top > wrapped.rows[0].top + 2) break;
+              if (parent.matches(".Word, .Syllable.Emphasis") && parent.children.length > 1) {
+                let interior = flexRows.get(parent);
+                if (!interior) {
+                  interior = new Map(); flexRows.set(parent, interior);
+                  const rows: FlexRow[] = [];
+                  for (const child of parent.children as HTMLCollectionOf<HTMLElement>) {
+                    const rect = frame(child.getBoundingClientRect(), child);
+                    if (!rect.width && !rect.height) continue;
+                    const row = rows.find(row => Math.abs(row.top - rect.top) < 2);
+                    if (row) { row.items.push(child); row.bottom = Math.max(row.bottom, rect.bottom); }
+                    else rows.push({ top: rect.top, bottom: rect.bottom, items: [child] });
+                  }
+                  rows.sort((a, b) => a.top - b.top);
+                  for (let index = 1; index < rows.length; index++) {
+                    const row = rows[index], previous = rows[index - 1];
+                    for (const child of row.items) interior.set(child, { row, previous });
+                  }
+                }
+                const anchor = interior.get(item);
+                if (anchor) {
+                  const { row, previous } = anchor;
+                  if (previous.inkBottom === undefined) {
+                    // Ink can extend outside a flex item at tight leading. Scan
+                    // only the preceding row, including any nested text painter.
+                    let bottom = -Infinity;
+                    const range = globalThis.document.createRange();
+                    for (const child of previous.items) {
+                      const walker = globalThis.document.createTreeWalker(child, NodeFilter.SHOW_TEXT);
+                      let node: Node | null;
+                      while ((node = walker.nextNode())) {
+                        range.selectNodeContents(node);
+                        for (const rect of range.getClientRects()) if (rect.width && rect.height) {
+                          bottom = Math.max(bottom, frame(rect, node.parentElement!).bottom);
+                        }
+                      }
+                    }
+                    previous.inkBottom = Number.isFinite(bottom) ? bottom : previous.bottom;
+                  }
+                  row.margins ??= row.items.map(child => parseFloat(getComputedStyle(child).marginBlockStart) || 0);
+                  flexAnchors.set(box.entry, { row, free: box.top - (previous.inkBottom - owner.top) });
+                  break;
+                }
+              }
+              item = parent;
+            }
           }
         }
         for (const box of boxes.sort((a,b)=>a.top-b.top||a.left-b.left)) {
@@ -422,8 +484,7 @@ export class RubyVocals {
           // A partial/unsafe Line mapping must never fall through to Word-item
           // margins. Omit this layer until a real layout invalidation instead.
           boxes=[];factors.clear();placements.clear();
-          for(const item of this.reserved)item.style.removeProperty("margin-block-start");
-          this.reserved.clear();this.marginKeys.clear();
+          this.clearMargins();
           this.clearLineLayout(true);this.Element.style.removeProperty("padding-top");return;
         }
         const clearance = (box: ReadingBox) => {
@@ -476,31 +537,38 @@ export class RubyVocals {
           // always needs the existing post-reserve read, even if padding is equal.
           reserveChanged=true;
         } else {
-          // A nowrap source item contributes its own reading clearance to the
-          // flex baseline. The browser aligns the rest of that row naturally;
-          // unannotated rows pay nothing. em-based clearance follows responsive
-          // source fonts without rewriting every item on each width change.
+          // The primary flex baseline aligns the rest of a top-level row.
+          // Only items with first-row readings need this outer margin.
           const desired=new Map<HTMLElement,number>();
+          const flexBands=new Map<FlexRow,number>();
           for(const box of visible){
-            const first=box.entry.pieces?.[0];if(!first)continue;
-            const wrapped=[...wrappedRows].find(([owner])=>owner.contains(first.parent));
+            const wrapped=[...wrappedRows].find(([owner])=>owner.contains(box.anchor));
             // Interior readings get their own row band below. Charging the
             // whole Word as well would add space above an unannotated first row.
             if(wrapped && box.top>wrapped[1].rows[0].top+2)continue;
-            let item=first.parent;while(item.parentElement!==this.primaryRoot&&item.parentElement)item=item.parentElement;
+            const flex=flexAnchors.get(box.entry);
+            if(flex){
+              flexBands.set(flex.row,Math.max(flexBands.get(flex.row)||0,clearance(box)-flex.free));
+              continue;
+            }
+            let item=box.anchor;while(item.parentElement!==this.primaryRoot&&item.parentElement)item=item.parentElement;
             const leading = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.1818181818;
             const bearing = Math.max(0, box.bottom - box.top - leading);
             desired.set(item, Math.max(desired.get(item) || 0, clearance(box) + bearing));
           }
-          for (const item of items) {
-            const reserve = desired.get(item);
-            const margin = reserve === undefined ? "" : `${Math.round(reserve * 1000) / 1000}px`;
-            if ((this.marginKeys.get(item) || "") !== margin) {
-              item.style.marginBlockStart = margin;
-              this.marginKeys.set(item, margin);
-              reserveChanged = true;
-            }
-            if (reserve !== undefined) this.reserved.add(item); else this.reserved.delete(item);
+          // Add the same clearance to each item's natural margin so the whole
+          // row moves together, including siblings with the Classic -0.5px margin.
+          for(const [row,band] of flexBands)if(band>0){
+            row.items.forEach((item,index)=>desired.set(item,row.margins![index]+band));
+          }
+          for(const item of this.reserved)if(!desired.has(item)){
+            item.style.removeProperty("margin-block-start");
+            this.reserved.delete(item);reserveChanged=true;
+          }
+          for(const [item,margin] of desired){
+            const value=`${Math.round(margin*1000)/1000}px`;
+            if(item.style.marginBlockStart!==value){item.style.marginBlockStart=value;reserveChanged=true;}
+            this.reserved.add(item);
           }
           for(const [item,layout] of wrappedRows) {
             const wanted=new Map<number,number>();
@@ -531,6 +599,7 @@ export class RubyVocals {
             // shaping, timing and the single gradient/spring owner survive.
             reserveChanged=true;
           }
+          for(const [item,spacer] of this.wrappedSpacers)if(spacer.hidden){spacer.remove();this.wrappedSpacers.delete(item);}
         }
         for(const entry of this.entries)if(factors.has(entry)){
           const fit=String(factors.get(entry));if(entry.root.style.getPropertyValue("--ruby-fit")!==fit)entry.root.style.setProperty("--ruby-fit",fit);
@@ -557,8 +626,7 @@ export class RubyVocals {
       cleanup: () => {
         if(!complete) {
           for(const entry of this.entries){entry.host.hidden=true;entry.host.style.removeProperty("visibility");}
-          for(const item of this.reserved)item.style.removeProperty("margin-block-start");
-          this.reserved.clear();this.marginKeys.clear();this.clearLineLayout(true);this.Element.style.removeProperty("padding-top");this.Element.classList.add("RubyNoReadings");this.fitKey=key;
+          this.clearMargins();this.clearLineLayout(true);this.Element.style.removeProperty("padding-top");this.Element.classList.add("RubyNoReadings");this.fitKey=key;
         }
       }
     };
@@ -589,9 +657,8 @@ export class RubyVocals {
     this.Element.removeEventListener("click", this.click);
     for (const entry of this.entries) entry.child.Destroy();
     this.mapped = false;
-    for (const item of this.reserved) item.style.removeProperty("margin-block-start");
+    this.clearMargins();
     this.clearLineLayout(true);
-    this.marginKeys.clear();this.reserved.clear();
     this.entries = []; this.primaryRoot.classList.remove("RubyPrimary");
     this.Element.replaceWith(this.primaryRoot);
   }

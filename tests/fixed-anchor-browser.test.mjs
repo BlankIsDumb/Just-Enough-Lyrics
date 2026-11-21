@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {existsSync} from 'node:fs';
+import {chrome} from './chrome-path.mjs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import * as sass from 'sass';
 import {buildVocalFixture} from './renderer-fixture.mjs';
 import {runFocusedFixture} from './chromium-focus-harness.mjs';
-const chrome=process.env.CHROME_BIN||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 
 test('fixed anchor actual clock/sources: three surfaces, Word/Line/forced Line, context, edge anchors and silent navigation', {skip:!chrome},async()=>{
  const {code,css}=await buildVocalFixture(undefined,true,true,true,true);

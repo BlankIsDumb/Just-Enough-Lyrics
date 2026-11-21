@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {existsSync} from 'node:fs';
+import {chrome} from './chrome-path.mjs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import * as sass from 'sass';
 import {buildVocalFixture} from './renderer-fixture.mjs';
 import {runFocusedFixture} from './chromium-focus-harness.mjs';
-const chrome=process.env.CHROME_BIN||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 test('real card/page/cinema preserve responsive1x container curve and current probe readouts across ratio/rem/column changes', {skip:!chrome},async()=>{
  const {code,css}=await buildVocalFixture(undefined,false,false,true);
  const surfaces=['Extension/Source/LyricViews/Card/style.scss','Extension/Source/LyricViews/Page/style.scss','Extension/Source/Stylings/TypographyPreview.scss'].map(file=>sass.compile(file).css).join('\n');
@@ -56,6 +55,12 @@ test('real card/page/cinema preserve responsive1x container curve and current pr
     const outputs=new Map([[view,{primary,backing}]]),dispose=CreateTypographyPreview(form,outputs);
     await wait();await wait();const predicted=parseFloat(primary.textContent),actual=parseFloat(getComputedStyle(item.group.querySelector('.Lead')).fontSize);
     near(predicted,actual,kind+' unmounted text-only probe parity');
+    const probe=document.querySelector('.JEL-TypographyPreview .Lead'),defaultFamily=getComputedStyle(probe).fontFamily;
+    document.documentElement.style.setProperty('--encore-body-font-stack','"Fixture Spotify", sans-serif');
+    PresentationSettings.saveFontFamily('"Missing Fixture Font"');await wait();
+    check(getComputedStyle(probe).fontFamily==='"Missing Fixture Font", "Fixture Spotify", sans-serif',kind+' preview uses the same custom font fallback');
+    PresentationSettings.saveFontFamily('');document.documentElement.style.removeProperty('--encore-body-font-stack');await wait();
+    check(getComputedStyle(probe).fontFamily===defaultFamily,kind+' blank family restores the preview host font');
     const unregister=RegisterTypography(view,item.root);TypographyMeasured();await wait();near(parseFloat(primary.textContent),actual,kind+' mounted actual readout');unregister();
     document.documentElement.style.fontSize='20px';await wait();await wait();near(parseFloat(primary.textContent),parseFloat(getComputedStyle(item.group.querySelector('.Lead')).fontSize),kind+' root-rem-only update');
     dispose();check(!document.querySelector('.JEL-TypographyPreview'),'probe cleanup');form.remove();item.destroy();document.documentElement.style.fontSize='16px';

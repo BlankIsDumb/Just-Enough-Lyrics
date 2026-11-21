@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
+import {chrome} from './chrome-path.mjs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -8,7 +8,6 @@ import * as sass from 'sass';
 import {buildVocalFixture} from './renderer-fixture.mjs';
 import {runFocusedFixture} from './chromium-focus-harness.mjs';
 
-const chrome=process.env.CHROME_BIN||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 test('mounted card: clip edges sit 16px outside the unchanged text column on both sides', {skip:!chrome},async()=>{
   // Real card, renderer and scroller with the host's border-box sizing. The
   // glow pixels themselves are checked outside this suite.

@@ -2,16 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import * as sass from 'sass';
-import { existsSync } from 'node:fs';
+import { chrome } from './chrome-path.mjs';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runFocusedFixture } from './chromium-focus-harness.mjs';
 
-const chrome = process.env.CHROME_BIN || [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-].find(existsSync);
 
 test('immediate settings preserve four text cases/universal cues and abort on close/replacement/runtime disposal', { skip: !chrome }, async () => {
   const result = await build({ stdin: { contents: `
@@ -47,10 +43,12 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
     const localStorage={getItem:key=>data.get(key)??null,setItem:(key,value)=>{if(failStorage)throw Error("fixture quota failure");storageWrites++;data.set(key,value)},removeItem:key=>data.delete(key)};
     const disk=new Map();
     const caches={keys:async()=>[...disk.keys()],open:async name=>{if(!disk.has(name))disk.set(name,new Map());const entries=disk.get(name);return {keys:async()=>[...entries.keys()],put:async(key,response)=>entries.set(key,await response.text()),delete:async key=>entries.delete(key)}}};
-    let fixtureForm;
+    let fixtureForm,hideCalls=0;
     const modal=document.createElement('div');
     modal.className='spicetify-popup-container';
-    const fixtureModal={display({content}){const scroll=document.createElement('div');scroll.className='spicetify-popup-content';scroll.append(content);const close=document.createElement('button');close.id='fixture-close';close.textContent='Close';modal.replaceChildren(close,scroll);document.body.append(modal);scroll.scrollTop=100;fixtureForm=content},hide(){modal.remove()}};
+    // Swap the form in place. Moving the mounted host would disconnect and
+    // dispose the new form's lifetime element before its controls can be used.
+    const fixtureModal={display({content}){const scroll=document.createElement('div');scroll.className='spicetify-popup-content';scroll.append(content);const close=document.createElement('button');close.id='fixture-close';close.textContent='Close';close.onclick=()=>this.hide();modal.replaceChildren(close,scroll);if(!modal.isConnected)document.body.append(modal);scroll.scrollTop=100;fixtureForm=content},hide(){hideCalls++;modal.remove()}};
     const popups=[];
     // Only the host Tippy service is substituted. Form/settings/help code, native
     // label activation, focus, styles and custom-element disconnection are real
@@ -83,6 +81,7 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       OpenProviderSettings();let form=fixtureForm;
       const change=control=>control.dispatchEvent(new Event('change',{bubbles:true}));
       const type=(control,value)=>{control.value=value;control.dispatchEvent(new Event('input',{bubbles:true}))};
+      const escape=(target,options)=>target.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true,...options}));
       const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       await frame();
       check(form.querySelector('p[role=status]').textContent==='','opening settings leaves status empty');
@@ -241,7 +240,7 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       check(PresentationSettings.getEffectiveHorizontalSpacing('Fullscreen')===0&&PresentationSettings.getEffectiveHorizontalSpacing('Card')===0,'preview is surface specific');
       check(storageWrites===untouchedWrites&&JSON.stringify([...data])===untouched,'drag has zero storage writes');
       check(spacingNumber('Contained').value==='30','range synchronizes number');
-      spacing('Contained').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      check(!escape(spacing('Contained'))&&form.isConnected&&hideCalls===0,'spacing preview handles Escape before the dialog');
       check(PresentationSettings.getEffectiveHorizontalSpacing('Contained')===0&&spacingNumber('Contained').value==='0','Escape cancels draft');
       type(spacingNumber('Contained'),'-27');check(spacing('Contained').value==='-27','number synchronizes range');change(spacingNumber('Contained'));
       check(PresentationSettings.getHorizontalSpacing('Contained')===-27&&storageWrites===untouchedWrites+1,'confirmed number saves once');
@@ -373,10 +372,9 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       const rawBefore=JSON.stringify([...data]);help.focus();
       check(document.activeElement===help&&nativeFocusEvents>0&&document.querySelector('.BL-SettingsHelpPopup'),'focus help opens '+diagnostics());
       let escapes=0;form.addEventListener('keydown',()=>escapes++);
-      help.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));check(!document.querySelector('.BL-SettingsHelpPopup')&&escapes===0,'first Escape hides tooltip only');
-      help.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));check(escapes===1,'second Escape reaches modal');
+      escape(help);check(!document.querySelector('.BL-SettingsHelpPopup')&&escapes===0&&form.isConnected&&hideCalls===0,'Escape hides tooltip only');
       help.dispatchEvent(new MouseEvent('mouseenter'));check(document.querySelector('.BL-SettingsHelpPopup'),'hover help opens');
-      help.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));help.click();
+      escape(help);help.click();
       const popup=[...document.querySelectorAll('.BL-SettingsHelpPopup')].find(p=>p.dataset.helpFor===help.getAttribute('aria-describedby'));
       check(popup.lastElementChild.textContent==='Classic: Classic','Classic footer last');
       check(rawBefore===JSON.stringify([...data])&&sourceEvents===0&&renderEvents===0,'help writes nothing');
@@ -508,10 +506,11 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       // A detached form must stay inert even if later reattached and dispatched.
       type(spacing('Contained'),'63');await frame();check([...form.querySelectorAll('.BL-HorizontalSpacing output')].every(output=>/^Width \\d+ px \\u00b7 left gap \\d+ px \\u00b7 right gap \\d+ px(?: \\u00b7 at limit)?$/.test(output.textContent)||output.textContent==='Unavailable while the lyrics column is hidden'),'spacing readouts use rounded px or the hidden-column message');
       check([...form.querySelectorAll('.BL-HelpRow:not(.BL-HorizontalSpacing) > output')].every(output=>/^\\d+(?:\\.\\d+)? px$/.test(output.textContent)||output.textContent==='Unavailable while the lyrics column is hidden'),'size readouts use px without CSS');
-      const old=form,oldPreset=wordPreset,oldBytes=JSON.stringify([...data]);help.focus();fixtureModal.hide();
+      const old=form,oldPreset=wordPreset,oldBytes=JSON.stringify([...data]);help.focus();modal.querySelector('#fixture-close').click();
       check(PresentationSettings.getEffectiveHorizontalSpacing('Contained')===PresentationSettings.getHorizontalSpacing('Contained')&&!document.querySelector('.JEL-TypographyPreview'),'close cancels preview and removes probes');
       check(popups.every(p=>p.destroyed)&&!document.querySelector('.BL-SettingsHelpPopup'),'disconnect cleans all tooltips');
       fixtureModal.display({content:old});oldPreset.value='classic';change(oldPreset);holdWord.checked=false;change(holdWord);check(oldBytes===JSON.stringify([...data]),'reattached disposed form cannot persist, including word hold');
+      const afterClose=hideCalls;escape(old);check(old.isConnected&&hideCalls===afterClose,'X aborts the key listener even if a disposed form is reattached');
       const submit=new Event('submit',{cancelable:true});old.dispatchEvent(submit);check(submit.defaultPrevented,'disposed form cannot navigate');
       // Values predating the spinner step remain exact on open, including blur.
       data.set('BeautifulLyricsLocal/RichSyncCompensation',JSON.stringify({holdSeconds:3.57,minimumSegmentsPerLine:2.345,holdWordSync:true}));
@@ -520,6 +519,25 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       for(const [id,value] of [['#BL-RichSyncHoldSeconds','3.57'],['#BL-RichSyncMinimumSegments','2.345']]){const input=form.querySelector(id);check(input.value===value&&input.step==='0.1','saved non-step value displays exactly');input.dispatchEvent(new FocusEvent('blur'));check(input.value===value,'blur preserves saved non-step value');}
       check(JSON.stringify([...data])===fractionalBytes&&storageWrites===fractionalWrites,'opening non-step values performs no writes');
       type(spacing('Fullscreen'),'72');const beforeReplacement=popups.slice();fixtureModal.display({content:document.createElement('div')});check(beforeReplacement.every(p=>p.destroyed)&&PresentationSettings.getEffectiveHorizontalSpacing('Fullscreen')===0,'replacement releases help/handlers and spacing preview');
+      OpenProviderSettings();form=fixtureForm;
+      OpenProviderSettings();form=fixtureForm;
+      const beforeEsc=hideCalls;
+      check(escape(form,{isComposing:true})&&form.isConnected,'IME Escape keeps settings open');
+      form.addEventListener('keydown',event=>event.preventDefault(),{once:true});
+      check(!escape(form)&&form.isConnected&&hideCalls===beforeEsc,'prevented Escape keeps settings open');
+      const edit=form.querySelector('#JEL-FontFamily');let nativeChanges=0,connectedChange=false,escapedWindow=false;
+      check(!edit.matches(':disabled')&&edit.getClientRects().length>0,'the reopened font field is enabled and visible');
+      edit.addEventListener('change',event=>{if(event.isTrusted){nativeChanges++;connectedChange=form.isConnected}});
+      const onWindowKey=event=>{if(event.key==='Escape')escapedWindow=true};
+      window.addEventListener('keydown',onWindowKey);
+      edit.focus();
+      // CDP types into the focused input so Chromium owes a real change on blur.
+      await new Promise(resolve=>{globalThis.fixtureContinueEsc=resolve});
+      window.removeEventListener('keydown',onWindowKey);
+      check(nativeChanges===1&&connectedChange&&PresentationSettings.getFontFamily()==='Missing Fixture Font','Escape commits the native font change before closing');
+      check(!form.isConnected&&hideCalls===beforeEsc+1&&!escapedWindow,'Escape closes once after re-open and stops bubbling');
+      check(escape(document)&&hideCalls===beforeEsc+1,'Escape after close leaves the host alone');
+      fixtureModal.display({content:form});check(escape(form)&&hideCalls===beforeEsc+1,'Escape-closed form has no listener after reattachment');
       OpenProviderSettings();form=fixtureForm;const beforeDispose=JSON.stringify([...data]);GlobalMaid.Destroy();
       const disposed=form.querySelector('#JEL-FullLyrics-GapThreshold');type(disposed,'50');
       const disposedWordHold=form.querySelector('#BL-RichSyncHoldWordSync');disposedWordHold.checked=false;change(disposedWordHold);
@@ -549,6 +567,13 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       const shiftTab = await send('Runtime.evaluate', {expression: `document.activeElement.id==='fixture-close'&&!document.querySelector('.BL-Settings').contains(document.activeElement)`});
       assert.equal(shiftTab.result.value, true, 'native Shift+Tab from the root leaves the form normally');
       await send('Runtime.evaluate', {expression: `document.querySelector('.BL-Settings').focus({preventScroll:true});globalThis.fixtureContinue()`});
+      await send('Runtime.evaluate', {expression: `new Promise(resolve=>{const wait=()=>globalThis.fixtureContinueEsc||document.body.textContent.startsWith('SETTINGS_HELP_FAIL:')?resolve():requestAnimationFrame(wait);wait()})`, awaitPromise: true});
+      const editing = await send('Runtime.evaluate', {expression: `document.activeElement.id==='JEL-FontFamily'&&typeof globalThis.fixtureContinueEsc==='function'`});
+      assert.equal(editing.result.value, true, 'fixture reaches the native font edit');
+      await send('Input.insertText', {text: 'Missing Fixture Font'});
+      await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+      await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+      await send('Runtime.evaluate', {expression: 'globalThis.fixtureContinueEsc()'});
     });
     assert.match(result, /SETTINGS_HELP_PASS/, result);
     assert.doesNotMatch(result, /SETTINGS_HELP_FAIL/);

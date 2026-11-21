@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {existsSync} from 'node:fs';
+import {chrome} from './chrome-path.mjs';
 import {mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {buildVocalFixture} from './renderer-fixture.mjs';
@@ -18,7 +18,6 @@ function rowLight(png, bounds) {
   return bounds.map(rect=>{let total=0,count=0;for(let y=Math.max(0,Math.ceil(rect.y));y<Math.min(height,Math.floor(rect.y+rect.height));y++)for(let x=Math.max(0,Math.ceil(rect.x));x<Math.min(width,Math.floor(rect.x+rect.width));x++){const value=pixels[y*stride+x*channels];if(value>20){total+=value;count++}}return total/count});
 }
 
-const chrome=process.env.CHROME_BIN||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 // Technical gate before integrating typography: an inline painter is fragmented
 // by the browser's text flow, while its outer canonical owner keeps its spring.
 test('Pass6 prototype: single canonical painter wraps without repeating its gradient', {skip:!chrome},async()=>{

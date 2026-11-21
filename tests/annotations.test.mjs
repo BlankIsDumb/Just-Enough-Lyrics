@@ -8,6 +8,7 @@ const load = async (entry, stubs = false) => {
   const result = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', plugins: [{ name: 'language-test', setup(b) {
     if (stubs) {
       b.onResolve({ filter: /AnnotationConverters\.ts$/ }, args => args.importer ? ({ path: 'converter', namespace: 'stub' }) : undefined);
+      if (entry.endsWith('/AnnotationConverters.ts')) b.onResolve({ filter: /^@Pinyin\// }, args => ({ path: path.resolve('Pinyin', args.path.slice('@Pinyin/'.length)) }));
       b.onResolve({ filter: /^@|^npm:/ }, args => ({ path: args.path, namespace: 'stub' }));
       b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export default {};export const ConvertVoice=()=>{throw Error("unexpected converter")};' }));
     } else b.onResolve({ filter: /^npm:/ }, args => b.resolve(args.path.slice(4).replace(/@[^/@]+$/, ''), { resolveDir: process.cwd(), kind: args.kind }));
@@ -17,7 +18,8 @@ const load = async (entry, stubs = false) => {
 const { NormalizeLyrics } = await load('Extension/Source/Modules/LyricDocument.ts');
 const { LayoutVoice, BuildVoiceText, RunProgress } = await load('Extension/Source/Modules/TextLayout.ts');
 const { CreateAnnotationService } = await load('Extension/Source/Modules/AnnotationService.ts', true);
-const { AlignJapanese, JapaneseAnalysis, FuriganaRanges } = await load('Extension/Source/Modules/AnnotationConverters.ts', true);
+const { AlignJapanese, JapaneseAnalysis, FuriganaRanges, ConvertVoice } = await load('Extension/Source/Modules/AnnotationConverters.ts', true);
+const { JoinDisplayRuns } = await load('Extension/Source/Modules/RenderProjection.ts');
 const { TransformProviderLyrics } = await load('Extension/Spices/Spicetify/Services/Player/LyricUtilities.ts');
 const span = (Text, StartTime, EndTime, IsPartOfWord = true) => ({ Text, StartTime, EndTime, IsPartOfWord });
 const makeDocument = (spans, backing = [], key = 'same-key') => NormalizeLyrics({ Type: 'Syllable', StartTime: 0, EndTime: 20,
@@ -28,6 +30,25 @@ const voice = spans => makeDocument(spans).groups[0].voices[0];
 const options = { languages: ['Japanese'], japaneseForm: 'romaji' };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('pinyin separates Han syllables while preserving punctuation, whitespace and Latin joins', async () => {
+  for (const { input, texts, joins, line } of [
+    { input: [...'蓝白灰黑'], texts: ['lán', 'bái', 'huī', 'hēi'], joins: [false, false, false, false], line: 'lán bái huī hēi' },
+    { input: ['室外'], texts: ['shì wài'], joins: [false], line: 'shì wài' },
+    { input: ['我说 hello 你好'], texts: ['wǒ shuō hello nǐ hǎo'], joins: [false], line: 'wǒ shuō hello nǐ hǎo' },
+    { input: ['你好，世界'], texts: ['nǐ hǎo，shì jiè'], joins: [false], line: 'nǐ hǎo，shì jiè' },
+    { input: [...'你好，世界'], texts: ['nǐ', 'hǎo', '，', 'shì', 'jiè'], joins: [false, true, true, false, false], line: 'nǐ hǎo，shì jiè' },
+    { input: ['我', 'hel', 'lo', '你'], texts: ['wǒ', 'hel', 'lo', 'nǐ'], joins: [false, true, false, false], line: 'wǒ hello nǐ' },
+  ]) {
+    const source = voice(input.map((text, index) => span(text, index, index + .5, index < input.length - 1)));
+    const base = LayoutVoice(source);
+    const runs = await ConvertVoice(source, 'Chinese', options, new AbortController().signal);
+    assert.deepEqual(runs.map(run => run.Text), texts);
+    assert.deepEqual(runs.map(run => run.IsPartOfWord), joins);
+    assert.deepEqual(runs.map(run => run.SourceRanges), base.map(run => run.SourceRanges));
+    assert.equal(JoinDisplayRuns(runs), line);
+  }
+});
 
 test('source preparation is immutable, non-converting and detects backing-only availability', async () => {
   const source = { Type: 'Syllable', StartTime: 0, EndTime: 4, Content: [{ Type: 'Vocal', Lead: { StartTime: 0, EndTime: 1,

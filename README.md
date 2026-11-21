@@ -100,8 +100,11 @@ On Windows, from the repo:
 ./scripts/install.ps1
 ```
 
-This backs up the existing config/bundles, preserves unrelated extensions and
-theme, then applies once for filename migration or refreshes extensions on updates.
+It installs into Spicetify's user Extensions folder (`Extensions` inside
+`spicetify path userdata`), which Spicetify loads before its bundled
+extensions folder. It backs up the existing config/bundles, preserves unrelated
+extensions and theme, then applies once for filename migration or refreshes
+extensions on updates.
 It restores the prior files/config if installation fails and attempts to reapply
 the previous setup if Spotify was already changed. Reload Spotify afterward.
 If PowerShell blocks scripts, use the manual installation below rather than
@@ -109,8 +112,11 @@ changing your machine-wide execution policy.
 
 On any platform:
 
-1. Run `spicetify path -e root` to find the Extensions directory.
-2. Copy `dist/just-enough-lyrics.mjs` into that directory.
+1. Run `spicetify path userdata`. Use the `Extensions` folder inside it (create it
+   if it does not exist). Spicetify looks there before its bundled folder
+   (`spicetify path -e root`), so a copy left in the bundled folder is ignored.
+2. Copy `dist/just-enough-lyrics.mjs` into that folder. Afterwards,
+   `spicetify path -e just-enough-lyrics.mjs` should print the file you copied.
 3. Remove this fork's old registration if you used that filename, then enable it:
 
 ```sh

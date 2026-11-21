@@ -1,5 +1,58 @@
 # Validation
 
+## macOS check fixes — 5.1.0-local.44, 2026-11-21
+
+A macOS run of local.43 (Apple silicon, 60 Hz, Spotify 1.2.99, Spicetify 2.46)
+confirmed the Pass 10 behaviour: no idle frame loops, the hidden card pauses and
+reveals correctly, the fullscreen timeline is exact, and line changes cause no
+long tasks. Install, settings persistence and providers passed, and every test
+that can run on macOS passed. It also found the problems below, fixed here:
+
+- Furigana on wrapped lines. An unspaced Japanese line in word sync is a single
+  word. When that word wrapped, readings on its second and later rows were drawn
+  over the row above. Each wrapped row with readings now reserves its own space,
+  including emphasized syllables that wrap between letters. In Spotify on
+  Windows (a Japanese song, 92 readings) the page had 8–24 overlapping readings
+  at widths from 422 to 1219 px; it now has none. The card had none before or
+  after.
+- The build depended on the checkout's line endings: a CRLF checkout embedded
+  one stylesheet with CRLF, so its bundle differed from an LF checkout's. Inlined
+  styles are now normalized, and the same tree builds byte-identical bundles from
+  CRLF and LF checkouts. The release bundles are marked `-text` in
+  `.gitattributes` so checkouts no longer rewrite them.
+- A custom lyrics font that is not installed fell back to the browser's serif
+  font. It now falls back to Spotify's font stack. CSS-wide keywords such as
+  `inherit` are no longer accepted as a family.
+- Esc did not close the settings dialog. It now closes it after any open help
+  popup or spacing preview, and commits a pending text edit first, as the close
+  button does.
+- Chinese pinyin ran the syllables of one provider word together and joined
+  multi-character syllables with hyphens. Pinyin now puts one syllable between
+  spaces; a Latin word split across syllables stays joined. On a Chinese test
+  song, words longer than 7 letters went from 110 to 3 and hyphenated words from
+  124 to 1; the remaining ones are Latin words from the lyrics.
+- Browser tests now find Chrome on macOS and Linux (or use `CHROME_BIN`), and
+  the WebGL test enables SwiftShader for headless Chrome.
+- Found while installing this build: the Windows installer wrote to Spicetify's
+  bundled extensions folder (`spicetify path -e root`), but Spicetify loads an
+  extension from its user folder first. Where an older copy sat in the user
+  folder, the installer reported success while Spotify kept the old build. It now
+  installs into the `Extensions` folder under `spicetify path userdata` and
+  checks that Spicetify resolves the new copy, rolling back otherwise. On the
+  test PC it installed there, Spicetify resolved that copy, and an older copy in
+  the bundled folder was left untouched and reported. The README's manual steps
+  use the same folder.
+
+Not fixed: with the Classic preset, romaji gaps are uneven before a line is
+sung. Unsung words are drawn at 95% from their left edge, so the gap after a
+long word grows by 5% of its width, up to about two spaces. Spaces inside
+long-held romaji words are also drawn about twice as wide.
+
+710 of 711 tests passed (the installer tests, extended to 10, passed again after
+the installer change); the one failure is the pre-existing AL02 case described
+below. The four production bundles and the three Windows install copies match at
+SHA-256 `20F4A3AF1C1A4F8793A2086812AA3F0D0FAC3CCC9B0A15F416B00D1FE586BE05`.
+
 ## Pass 10 performance fixes — 5.1.0-local.43, 2026-11-20
 
 706 of 707 tests passed. The one failure, the horizontal-spacing browser test

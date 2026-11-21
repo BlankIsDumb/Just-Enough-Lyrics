@@ -21,6 +21,15 @@ const source = `globalThis.starts++;
 await Promise.resolve();
 globalThis.active = {dispose() { globalThis[Symbol.for('JustEnoughLyrics/Runtime')].release(); }};`;
 
+test('inline stylesheet line endings do not affect bundle bytes', async () => {
+  const css = '.first { color: red; }\n.second { color: blue; }\n';
+  const crlf = wrapBundle(source, css.replaceAll('\n', '\r\n'));
+  assert.equal(crlf, wrapBundle(source, css));
+  const r = runtime();
+  await r.run(crlf);
+  assert.equal(r.styles[0].textContent, css);
+});
+
 for (const order of [['canonical', 'legacy'], ['legacy', 'canonical']]) {
   test(`artifact aliases initialize once when loaded ${order.join(' then ')}`, async () => {
     const r = runtime();

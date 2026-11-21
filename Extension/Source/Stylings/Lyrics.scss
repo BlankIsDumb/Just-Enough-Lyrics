@@ -407,7 +407,7 @@
 }
 .Vocals:not(.RubyReading) .Syllable.Emphasis { flex-wrap: wrap; max-width: 100%; }
 .Lyrics.CustomFontFamily .VocalsGroup,
-.Lyrics.CustomFontFamily .VocalsGroup * { font-family: var(--jel-family) !important; }
+.Lyrics.CustomFontFamily .VocalsGroup * { font-family: var(--jel-family), var(--encore-body-font-stack, sans-serif) !important; }
 .Lyrics .VocalsGroup { line-height: var(--jel-leading, 1.1818181818); }
 .Lyrics.CustomGroupGap .VocalsGroup:not(:has(.Interlude)) {
   // em here must be the primary font, not the host button's inherited size.

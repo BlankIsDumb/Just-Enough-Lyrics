@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {existsSync} from 'node:fs';
+import {chrome} from './chrome-path.mjs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import * as sass from 'sass';
 import {buildBackgroundFixture} from './background-fixture.mjs';
 import {runFocusedFixture} from './chromium-focus-harness.mjs';
 
-const chrome=process.env.CHROME_BIN||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 test('real WebGL toggles/remounts dispose contexts; static/frozen sleep and context restore redraws', {skip:!chrome},async()=>{
   const code=await buildBackgroundFixture(true);
   const css=['Extension/Source/Stylings/main.scss','Extension/Source/LyricViews/Card/style.scss'].map(file=>sass.compile(file).css).join('\n');

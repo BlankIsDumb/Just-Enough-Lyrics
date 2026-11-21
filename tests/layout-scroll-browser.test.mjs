@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {existsSync} from 'node:fs';
+import {chrome} from './chrome-path.mjs';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {buildVocalFixture} from './renderer-fixture.mjs';
 import {runFocusedFixture} from './chromium-focus-harness.mjs';
-const chrome=process.env.CHROME_BIN||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 test('actual renderer/context/Simplebar obey Off, clicks, trusted smooth cancellation, delay edits and browsing anchors', {skip:!chrome},async()=>{
  const {code,css}=await buildVocalFixture(undefined,true,false,true,true);
  const script=`(()=>{${code}

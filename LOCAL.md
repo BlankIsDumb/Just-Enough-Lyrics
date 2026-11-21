@@ -1,6 +1,6 @@
 # Just Enough Lyrics local build notes
 
-Current local build is **5.1.0-local.43**. See [VALIDATION.md](VALIDATION.md) for
+Current local build is **5.1.0-local.44**. See [VALIDATION.md](VALIDATION.md) for
 build and installation evidence.
 
 ## Where things are
@@ -246,8 +246,10 @@ On other platforms use the manual instructions in README.md.
 Canonical artifacts use `just-enough-lyrics.mjs`; old output paths contain complete
 compatibility builds with the same startup guard. The installer identifies local
 fork files before removing registrations, stages/hash-checks the new bundle, and
-restores the config/bundle on failure. It leaves old local files available for
-rollback. It does not change helper CLI commands, state directories or startup tasks.
+restores the config/bundle on failure. It installs into the `Extensions` folder
+under `spicetify path userdata`, which Spicetify resolves before its bundled
+folder, and fails (rolling back) unless Spicetify resolves the new copy. It leaves
+old local files available for rollback. It does not change helper CLI commands, state directories or startup tasks.
 The Deno task aliases delegate to these npm commands. Inherited build/release
 implementation files are historical and are not used by the supported local build;
 their old hosted-release configuration is not read by the emitted extension.

@@ -1,1 +1,4 @@
 dist/* linguist-vendored
+# Release bundles are build output: never rewrite their line endings on checkout.
+dist/*.mjs -text
+Extension/Builds/**/*.mjs -text

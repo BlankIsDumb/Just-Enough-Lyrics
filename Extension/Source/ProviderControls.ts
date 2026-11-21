@@ -644,6 +644,15 @@ export function OpenProviderSettings() {
   listen(token, "input", () => { status.textContent = "Token applies when editing finishes."; });
   content.append(status);
   (Spotify as any).PopupModal.display({ title: "Just Enough Lyrics Settings", content, isLarge: true });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !content.isConnected) return;
+    // Commit pending native change events before PopupModal detaches the form.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && content.contains(focused)) focused.blur();
+    (Spotify as any).PopupModal.hide();
+    event.preventDefault();
+    event.stopPropagation();
+  }, { signal: lifetime.signal });
   disposeTypography=CreateTypographyPreview(content,sizeOutputs,spacingOutputs);
   content.focus({ preventScroll: true });
   const scrollContainer = content.closest(".spicetify-popup-content"); if (scrollContainer) scrollContainer.scrollTop = 0;

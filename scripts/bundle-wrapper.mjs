@@ -1,6 +1,9 @@
 // All four artifacts carry the same complete bundle. Claim ownership before CSS
 // or dynamic imports run: canonical/legacy module URLs may execute concurrently.
 export function wrapBundle(source, css) {
+  // Raw CSS may come from a CRLF checkout. Normalize all inlined styles before
+  // escaping the text into the bundle so the artifact is platform-independent.
+  css = css.replace(/\r\n?/g, '\n');
   return `// Just Enough Lyrics: self-contained build (legacy filenames are aliases).
 (async () => {
   const key = Symbol.for('JustEnoughLyrics/Runtime');

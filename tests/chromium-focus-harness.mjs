@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 // The page still uses real element.focus()/trusted native focus events; no fake
 // FocusEvent is dispatched. A pipe works on supported Node20 without WebSocket.
 export async function runFocusedFixture(chrome, file, profile, hook) {
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--disable-background-networking',
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--enable-unsafe-swiftshader', '--disable-background-networking',
     '--no-first-run', '--no-default-browser-check', '--remote-debugging-pipe', '--user-data-dir=' + profile, 'about:blank'],
   {stdio:['ignore','ignore','pipe','pipe','pipe'],windowsHide:true});
   const pending = new Map(), events = new Set();

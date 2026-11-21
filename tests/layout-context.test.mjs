@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 const result=await build({stdin:{contents:`export * from './Extension/Source/LayoutSettings.ts';export * from './Extension/Source/HorizontalSpacing.ts';export * from './Extension/Source/PresentationSettings.ts';export * from './Extension/Source/Modules/LyricsRenderer/LyricContext.ts';export * from './Extension/Source/Modules/LyricsRenderer/RenderScheduler.ts';`,resolveDir:process.cwd()},bundle:true,write:false,format:'esm'});
-const {ResolveHorizontalSpacing,NormalizeHorizontalSpacing,ClassicLayout,NormalizeLayout,ApplyLayoutStyle,CreatePresentationSettings,ContextWindow,LyricContext,RenderScheduler}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].text).toString('base64'));
+const {ResolveHorizontalSpacing,NormalizeHorizontalSpacing,ClassicLayout,NormalizeLayout,NormalizeFontFamily,ApplyLayoutStyle,CreatePresentationSettings,ContextWindow,LyricContext,RenderScheduler}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].text).toString('base64'));
 const key='JustEnoughLyrics/Presentation';
 test('schema11 isolates two layouts/shared family, exact7 recovery, stale legacy adapters and failures',()=>{
  const seed=JSON.stringify({version:7,profiles:{NowPlaying:{conversions:{enabled:false}},FullLyrics:{}}},null,3),data=new Map([[key,seed]]),events=[];
@@ -40,6 +40,18 @@ test('sidecard defaults and category resets preserve saved layout choices until 
 test('layout normalization rejects nonfinite, fractional context, ranges and clones defaults',()=>{
  assert.deepEqual(NormalizeLayout({primaryRatio:NaN,before:1.2,after:-1,anchor:101,resumeDelay:Infinity}),ClassicLayout);
  const p=NormalizeLayout({before:0,after:Number.MAX_SAFE_INTEGER,anchor:0,resumeDelay:0,inset:128,groupGap:0});assert.equal(p.before,0);assert.equal(p.anchor,0);assert.equal(p.inset,undefined);assert.equal(NormalizeLayout({anchor:null}).anchor,45);assert.equal(NormalizeLayout({anchor:47.125}).anchor,47.125);
+});
+
+test('font family treats bare reserved keywords as blank and preserves valid local names and lists',()=>{
+ for(const keyword of ['inherit','initial','unset','revert','revert-layer','default']){
+  assert.equal(NormalizeFontFamily(keyword),'');
+  assert.equal(NormalizeFontFamily(' '+keyword.toUpperCase()+' '),'');
+ }
+ for(const family of ['"inherit"','"Default", sans-serif','Default Sans','revert-layer Display','monospace']){
+  assert.equal(NormalizeFontFamily(' '+family+' '),family);
+ }
+ const data=new Map([[key,JSON.stringify({version:12,fontFamily:'ReVeRt-LaYeR'})]]);
+ assert.equal(CreatePresentationSettings({getItem:k=>data.get(k)??null}).getFontFamily(),'');
 });
 
 test('custom font selector state changes only with family presence and blank removes the override',()=>{
