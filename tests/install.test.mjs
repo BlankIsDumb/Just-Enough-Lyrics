@@ -5,9 +5,11 @@ import { promisify } from 'node:util';
 import { mkdtemp, mkdir, copyFile, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { wrapBundle } from '../scripts/bundle-wrapper.mjs';
 const exec = promisify(execFile);
 const canonicalName = 'just-enough-lyrics.mjs';
-const localBuild = '// BeautifulLyricsLocal version 5.1.0-local.6 full fixture';
+const localBuild = wrapBundle(`globalThis.JustEnoughLyrics = { version: '6.1.0' };`, '');
+const installedJelBuild = wrapBundle(`globalThis.JustEnoughLyrics = { version: '6.0.0' };`, '');
 const oldBuild = '// BeautifulLyricsLocal version 5.1.0-local.5 previous fixture';
 
 // Execute the real installer against an isolated fake CLI, never the user's
@@ -103,6 +105,17 @@ test('Windows installer migrates only local fork registration and repeat update 
   assert.match(await readFile(f.log, 'utf8'), /-e refresh -n\r?\npath -e just-enough-lyrics\.mjs/);
 });
 
+test('Windows installer backs up and refreshes an installed JEL 6.0.0 bundle', { skip: process.platform !== 'win32' }, async t => {
+  const f = await fixture(t, { names: ['other.js', canonicalName], canonical: installedJelBuild });
+  await f.run();
+  assert.equal(await readFile(path.join(f.extensions, canonicalName), 'utf8'), localBuild);
+  assert.equal(await readFile(f.config, 'utf8'), f.original);
+  const backups = path.join(f.directory, 'local-backups');
+  const [backup] = await readdir(backups);
+  assert.equal(await readFile(path.join(backups, backup, canonicalName), 'utf8'), installedJelBuild);
+  assert.match(await readFile(f.log, 'utf8'), /-e refresh -n\r?\npath -e just-enough-lyrics\.mjs/);
+});
+
 for (const fail of ['config', 'preservation', 'apply']) {
   test(`Windows installer restores files/config after ${fail} failure`, { skip: process.platform !== 'win32' }, async t => {
     const f = await fixture(t, { fail, canonical: oldBuild });
@@ -117,12 +130,20 @@ for (const fail of ['config', 'preservation', 'apply']) {
 
 test('Windows installer leaves upstream/foreign files registered and untouched', { skip: process.platform !== 'win32' }, async t => {
   const f = await fixture(t, { names: ['other.js', 'beautiful-lyrics.mjs'], old: '// upstream loader',
-    rootFiles: { 'beautiful-lyrics.mjs': oldBuild } });
+    rootFiles: { 'beautiful-lyrics.mjs': installedJelBuild } });
   await assert.rejects(f.run(), /not a recognized local fork/);
   assert.equal(await readFile(f.config, 'utf8'), f.original);
   assert.equal(await readFile(path.join(f.extensions, 'beautiful-lyrics.mjs'), 'utf8'), '// upstream loader');
-  assert.equal(await readFile(path.join(f.root, 'beautiful-lyrics.mjs'), 'utf8'), oldBuild);
+  assert.equal(await readFile(path.join(f.root, 'beautiful-lyrics.mjs'), 'utf8'), installedJelBuild);
   await assert.rejects(readFile(path.join(f.extensions, canonicalName)), /ENOENT/);
+});
+
+test('Windows installer refuses to overwrite an unrelated bundle with the canonical filename', { skip: process.platform !== 'win32' }, async t => {
+  const foreignBuild = `globalThis.UnrelatedExtension = { version: '6.0.0' };`;
+  const f = await fixture(t, { names: [canonicalName], canonical: foreignBuild });
+  await assert.rejects(f.run(), /Refusing to replace an unrecognized/);
+  assert.equal(await readFile(f.config, 'utf8'), f.original);
+  assert.equal(await readFile(path.join(f.extensions, canonicalName), 'utf8'), foreignBuild);
 });
 
 test('first install failure removes new canonical file and preserves an empty color scheme', { skip: process.platform !== 'win32' }, async t => {
@@ -152,15 +173,16 @@ test('Windows installer creates a missing user-data Extensions directory', { ski
   assert.equal(JSON.parse(await readFile(f.config, 'utf8')).extensions, canonicalName);
 });
 
-test('Windows installer backs up and unregisters a retired fork only present in the bundled folder', { skip: process.platform !== 'win32' }, async t => {
-  const f = await fixture(t, { retiredInRoot: true });
-  const retired = 'beautiful-lyrics-local.mjs', rootCopy = path.join(f.root, retired);
+test('Windows installer migrates JEL 6.0.0 registered under the old alias from the bundled folder', { skip: process.platform !== 'win32' }, async t => {
+  const retired = 'beautiful-lyrics.mjs';
+  const f = await fixture(t, { names: ['other.js', retired], old: installedJelBuild, retiredInRoot: true });
+  const rootCopy = path.join(f.root, retired);
   await f.run();
   assert.equal(JSON.parse(await readFile(f.config, 'utf8')).extensions, 'other.js|' + canonicalName);
   const backups = path.join(f.directory, 'local-backups');
   const [backup] = await readdir(backups);
-  assert.equal(await readFile(path.join(backups, backup, retired), 'utf8'), oldBuild);
-  assert.equal(await readFile(rootCopy, 'utf8'), oldBuild);
+  assert.equal(await readFile(path.join(backups, backup, retired), 'utf8'), installedJelBuild);
+  assert.equal(await readFile(rootCopy, 'utf8'), installedJelBuild);
   await assert.rejects(readFile(path.join(f.extensions, retired)), /ENOENT/);
 });
 

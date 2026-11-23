@@ -1,6 +1,6 @@
 # Just Enough Lyrics local build notes
 
-Current local build is **5.1.0-local.44**. See [VALIDATION.md](VALIDATION.md) for
+Current build is **6.0.0**. See [VALIDATION.md](VALIDATION.md) for
 build and installation evidence.
 
 ## Where things are

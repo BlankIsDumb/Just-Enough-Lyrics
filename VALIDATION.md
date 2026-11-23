@@ -1,5 +1,21 @@
 # Validation
 
+## 6.0.0 — 2026-11-23
+
+The version moves from 5.1.0-local.44 to 6.0.0; the extension code is the same
+as local.44. The Windows installer now recognizes this fork's installed files by
+the runtime marker every build carries, `Symbol.for('JustEnoughLyrics/Runtime')`,
+instead of the `5.1.0-local.` version text, so it keeps recognizing 6.x builds.
+Older local builds are still recognized, upstream Beautiful Lyrics is not. The
+installer tests cover updating a 6.0.0 install and migrating a 6.0.0 copy
+registered under an old file name.
+
+719 of 722 tests passed: the one failure is the AL02 case below, and the 2
+skipped tests are the Spicy relay's macOS/Linux folder checks. The four
+production bundles match at SHA-256 `E52C40BE64FAD2D5994A29BAC126FDFE7942A81A655C8F26D344863461F3141E`. The installer put that
+copy in the user Extensions folder, Spicetify resolves it there, Spotify's
+copy matches, and Spotify reports Just Enough Lyrics 6.0.0 after a restart.
+
 ## Pass 10 validation — 5.1.0-local.44, 2026-11-22
 
 The suite ran on local.44 as committed (4943724) in Spotify 1.2.99 on Windows

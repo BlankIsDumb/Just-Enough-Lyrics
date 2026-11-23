@@ -1,77 +1,167 @@
 # Just Enough Lyrics
 
-A personal fork of [Beautiful Lyrics](https://github.com/surfbryce/beautiful-lyrics).
-The aim: keep the animated lyrics, make the extension build locally, and gradually
-turn the things you don't want into switches. Some of those switches exist. The
-rest are still on the increasingly unreasonable to-do list.
+![Fullscreen view: Thai and Japanese vocals on opposite sides, furigana above the kanji](docs/images/fullscreen.jpg)
 
-This is an independent fork, not an upstream release. Please report fork problems
-here rather than sending the original author bugs from this build.
+Animated, synced lyrics for Spotify, as a Spicetify extension. Originally a
+fork of [Beautiful Lyrics](https://github.com/surfbryce/beautiful-lyrics) by
+surfbryce, then picked up a new name, a settings menu roughly the size of a tax
+return, and a validation log longer than most short stories.
 
-Current local build is **5.1.0-local.41**. See [LOCAL.md](LOCAL.md) for where
-the settings and controls are, and [VALIDATION.md](VALIDATION.md) for checks and
-installation status. This README is a stopgap and is due a rewrite; where it and
-LOCAL.md disagree, LOCAL.md is current.
+The pitch: the pretty lyrics, minus whatever you personally find annoying. Too
+much glow? Off. Lines bouncing like they had three espressos? Off. Blur on
+everything except the line you're reading? Configurable, obviously. Most of
+these switches exist. The rest are on a to-do list with no natural predators.
 
-## What works now
+A lot of the code and docs were written with Claude, man's literally owned the repo atp. A human picked every fight
+with CSS, made the calls, and answers for what breaks.
 
-- Word/syllable, line-synced, and plain-text lyrics, depending on available data.
-- AMLL community TTML, LRCLIB, and Spotify integration.
-- Provider selection with word-sync labels; a failed source doesn't erase a
-  successful result from another source.
-- Overlapping lead/backing vocals, with scrolling based on measured line bounds.
-- Lyrics page and fullscreen/cinema views, animated cover-art backgrounds.
-- Settings for sources, fetching on track change versus when needed, and sidebar
-  enable/disable under **Now Playing → Enabled**. See [LOCAL.md](LOCAL.md).
-- Shared skip debounce: first change starts immediately; rapid skips settle for
-  800 ms before another lookup. Provider-specific cooldowns still apply.
-- Demand-driven alternate text with separate Now Playing and Fullscreen choices:
-  Japanese Romaji/Kana/Furigana, Chinese pinyin and Korean romaja. Original text
-  appears immediately; conversion/alignment failures keep it readable. Dictionaries
-  are bundled locally, and every real backing voice is eligible.
-- Optional above readings and attached Japanese furigana for each real voice, with per-view
-  size, spacing, opacity and alignment. Reading effects inherit the current text
-  case or use independent Word/Line overrides. Off stops their work.
-- Four independent text-rendering cases: **Lyrics → Now Playing / Fullscreen →
-  Word sync / Line sync**. Word display starts expressive and Line display starts muted.
-  Word-timed lyrics displayed as Line use that viewer’s Line sync text and reading settings.
-  Untimed lyrics stay plain without an extra configurable branch.
-- Editable text presets and independent effects; universal gap-dot threshold/motion
-  settings belong to each view and are never changed by a text preset.
-- Shared lyric delay and independent per-view offsets; positive means lyrics later.
-- One lyric font family, with an empty value following Spotify/theme fonts.
-  Independent Now Playing/Fullscreen primary-size multipliers retain responsive
-  sizing and show current CSS pixels; backing ratio, weights, source leading,
-  group spacing are adjustable. Each surface has its own −100…+100 horizontal
-  adjustment, effective column readouts and cancellable live preview. Word/Line effects remain independent.
-- Source-group context before/after the entire active block; manual browsing and
-  Auto-follow Off reveal the whole song. Context-filtered visual work stops.
-- Classic/instant/native-smooth following, an adjustable 0–100% anchor, and
-  Classic/after-delay resume. The sidecard defaults to the readable top with
-  zero preceding groups and all following groups, and clamps to the song edges.
-  The lyrics page and fullscreen default to 45%. Ordinary silence and the ending
-  hold position. Off leaves external seeks stationary;
-  explicit lyric clicks still seek and recenter once.
-- Grapheme-safe emphasis and cross-span cluster handling, with conservative shaping
-  units for joining scripts and original timing provenance retained.
-- Local-file lyric lookup through metadata-capable sources.
+Current build: **6.0.0**. The fine print lives in [LOCAL.md](LOCAL.md)
+(where every setting is and what it actually does) and [VALIDATION.md](VALIDATION.md)
+(what was tested, how, and what wasn't).
 
-No dependency on the original author's update server, hosted dictionaries, fonts,
-analytics or lyric backend. This doesn't mean every song works offline: providers
-and artwork still need network access unless their results are already cached.
-No promise of unlimited requests or word timing for every track.
+This is its own project now. If something breaks, report it here, and please
+don't go bother the original author about it they didn't do this, and I should prolly detach the fork at this point.
 
-## Planned, not implemented
+## Overview
 
-- Translation.
-- A "clear cache for the current song" control.
-- Better alternate-name/edition matching.
-- Further effect profiling before larger optimization work.
-- macOS and Linux testing. Only Windows has been checked.
+**Where lyrics show up**
 
-## Build
+- The Now Playing sidebar card (Default, Extended or Max height, or turn it off
+  and get your sidebar back), the full lyrics page, and fullscreen/cinema for
+  when you're fully committing to the bit.
+- Two small buttons in the bottom-right of the lyrics page and fullscreen. One
+  swaps the lyric source for this song, with "Clear this song's cache" for when a
+  source got it wrong. The other is quick settings, so you don't have to open the
+  tax return.
 
-Install Node.js 20+ and npm, then from this repository:
+**Where lyrics come from**
+
+- Five sources, including LRCLIB, the AMLL community TTML database, Spotify's own
+  lyrics and Spicy. They all get asked; word-by-word timing beats line-by-line,
+  and you can overrule the pick per song.
+- One source falling over doesn't take the rest with it, and "too many requests"
+  gets a polite cooldown, not a retry storm.
+- Answers are cached for 14–30 days, so the 400th listen of your current
+  obsession costs zero requests. Clearing the cache never touches tokens or
+  settings.
+- Local files work too, looked up by their tags.
+
+None of it is locked in: switch the source mid-song from the corner menu, no
+reload, and if word-by-word is too much, **Word sync → Text detail → Line** shows
+word-synced songs line by line instead, per view.
+
+<img src="docs/images/card-furigana.jpg" alt="Now Playing card with furigana above the kanji" width="320">
+
+**What it does to the text**
+
+- Word-synced, line-synced and plain lyrics, overlapping lead and backing vocals,
+  and scrolling that follows whoever is actually singing.
+- Japanese as Romaji, Kana, or Furigana stacked above the kanji; Chinese pinyin;
+  Korean romaja. Replace the original or float above it. The dictionaries ship
+  inside the extension (which is why the file is 27 MB), so nothing downloads
+  mid-song.
+- Separate looks for word-synced and line-synced lyrics in every view: presets
+  (Classic, Minimal, Balanced, or Custom, which is what you get the moment you
+  touch anything), highlight, glow, scale, motion, blur.
+- One font for everything, plus sizes, weights, line height and column width per
+  view.
+- Context: show only the lines near the current one, or mute the rest.
+  Fullscreen can fade them out by distance, like a slightly dramatic memory.
+- Dots for instrumental breaks, gap hold for line lyrics, a global delay plus
+  per-view offsets for when the lyrics and the singer disagree, and an anchor for
+  where the current line sits.
+
+**What it costs**
+
+Pretty isn't free. The full Classic look on the lyrics page can keep more than
+one CPU core busy while a song plays; Minimal is a fraction of that. Nothing runs
+when nothing shows lyrics, a hidden card stops animating, and a minimized Spotify
+does almost nothing. Making scale and motion cheap is the next big job.
+
+If Task Manager says Spotify wrote 17 GB of "I/O" today: relax. That's the
+lyrics being handed to Spotify's GPU process, not your SSD dying. The extension
+itself writes about 30 KB to disk per new song.
+
+**Not here (yet)**
+
+Translation. Smarter matching for remasters, live versions and alternate titles.
+Linux testing (Windows gets checked every build; macOS once, and it survived).
+Word timing for every song ever recorded: no.
+
+**Privacy**
+
+No analytics, no hosted fonts or dictionaries, no update server phoning home.
+Lyrics requests go only to the lyric sources (some of them through Spicetify), and
+none of them carries your Spotify username. Your Spotify credentials stay in
+Spotify.
+
+## Installation
+
+There's no release download yet. One will appear here eventually, and it will be
+a single `.mjs` file. Until then, build it yourself (see [Building](#building),
+three commands), or grab `dist/just-enough-lyrics.mjs` straight from this repo.
+
+You need a working [Spicetify](https://spicetify.app) first. If you also have
+the original Beautiful Lyrics installed, turn it off, or the two will fight over
+your lyrics.
+
+## Install / update
+
+### Windows
+
+From the repo folder:
+
+```powershell
+./scripts/install.ps1
+```
+
+It copies the extension into Spicetify's user `Extensions` folder (the one inside
+`spicetify path userdata`), registers it, and checks that Spicetify really picked
+up the new copy. It keeps your theme and other extensions, backs up your config
+and the previous build first, and puts everything back if anything fails. An
+older install of this fork under a previous file name gets migrated
+automatically. Restart Spotify afterwards.
+
+If PowerShell refuses to run scripts, use the manual steps below instead of
+loosening your execution policy.
+
+### Everywhere else (or if you'd rather do it by hand)
+
+1. Run `spicetify path userdata` and open the `Extensions` folder inside it
+   (create it if it isn't there).
+2. Copy `just-enough-lyrics.mjs` into it. `spicetify path -e just-enough-lyrics.mjs`
+   should now print that file.
+3. Register it and apply:
+
+```sh
+spicetify config extensions just-enough-lyrics.mjs
+spicetify apply
+```
+
+If you used this fork under an older file name, remove that registration first
+(`spicetify config extensions beautiful-lyrics-local.mjs-`, or
+`beautiful-lyrics.mjs-` for the old release name) so two copies don't run at once.
+
+### Updating
+
+Replace the file (or rerun the installer), then:
+
+```sh
+spicetify refresh -e
+```
+
+and restart Spotify.
+
+### Removing
+
+```sh
+spicetify config extensions just-enough-lyrics.mjs-
+spicetify apply
+```
+
+## Building
+
+Node.js 20 or newer, then from the repo:
 
 ```sh
 npm ci
@@ -79,126 +169,39 @@ npm test
 npm run build
 ```
 
-Output: `dist/just-enough-lyrics.mjs`. It includes styles and language data;
-there are no extra browser assets to host. The dictionary payloads are checked
-against the originals during the build. Edit TypeScript/SCSS sources, not `dist`.
-The release copy is `Extension/Builds/Release/just-enough-lyrics.mjs`. The old
-`dist/beautiful-lyrics-local.mjs` and `Extension/Builds/Release/beautiful-lyrics.mjs`
-paths remain compatibility aliases. All four contain identical complete builds;
-a shared startup guard prevents duplicate initialization across these aliases.
-The root npm commands are the supported build path, not the inherited release tools.
+You get `dist/just-enough-lyrics.mjs`, one self-contained file with the styles
+and language data baked in. The build checks the bundled dictionaries against
+their originals and refuses to finish if anything was mangled. A copy also lands
+in `Extension/Builds/Release/`, and the old file names
+(`dist/beautiful-lyrics-local.mjs`, `Extension/Builds/Release/beautiful-lyrics.mjs`)
+get identical copies so old installs keep working. Only one copy ever runs, even
+if several are registered.
 
-## Install / update
+Edit the TypeScript and SCSS under `Extension/`, not the built files. The npm
+commands are the supported way to build; the older build tooling in the repo is
+historical.
 
-Have a working Spicetify installation first. Disable unrelated/upstream Beautiful
-Lyrics installations so both products don't run together. The Windows installer
-automatically migrates this fork's recognized old local registration.
+## First things to set
 
-On Windows, from the repo:
+Settings open from the topbar icon. A few worth knowing:
 
-```powershell
-./scripts/install.ps1
-```
+- **Behavior → Fetch lyrics → When required** waits until something actually
+  shows lyrics. With **Now Playing → Enabled** on, the card counts, so it'll still
+  fetch on every song change.
+- **Timings → Lyric delay (s)** shifts lyrics in every view, and **Now Playing
+  offset (s)** / **Fullscreen offset (s)** fine-tune each view. Positive means later.
+- **Text preset → Minimal** is the cheap, calm look. Change any effect and the
+  preset becomes Custom.
+- **Gap dots → Show after (s)** sets how long a pause needs to be before dots
+  appear; 0 turns them off.
+- Every setting has a question-mark button explaining it, with the Classic value
+  at the bottom. "Fullscreen" settings also cover the lyrics page and cinema.
 
-It installs into Spicetify's user Extensions folder (`Extensions` inside
-`spicetify path userdata`), which Spicetify loads before its bundled
-extensions folder. It backs up the existing config/bundles, preserves unrelated
-extensions and theme, then applies once for filename migration or refreshes
-extensions on updates.
-It restores the prior files/config if installation fails and attempts to reapply
-the previous setup if Spotify was already changed. Reload Spotify afterward.
-If PowerShell blocks scripts, use the manual installation below rather than
-changing your machine-wide execution policy.
+The full tour is in [LOCAL.md](LOCAL.md).
 
-On any platform:
+## Bugs
 
-1. Run `spicetify path userdata`. Use the `Extensions` folder inside it (create it
-   if it does not exist). Spicetify looks there before its bundled folder
-   (`spicetify path -e root`), so a copy left in the bundled folder is ignored.
-2. Copy `dist/just-enough-lyrics.mjs` into that folder. Afterwards,
-   `spicetify path -e just-enough-lyrics.mjs` should print the file you copied.
-3. Remove this fork's old registration if you used that filename, then enable it:
-
-```sh
-spicetify config extensions beautiful-lyrics-local.mjs-
-spicetify config extensions just-enough-lyrics.mjs
-spicetify apply
-```
-
-If this fork's old release was registered as `beautiful-lyrics.mjs`, remove that
-registration with `spicetify config extensions beautiful-lyrics.mjs-` instead of
-the old local filename above. Check which file you installed; do not leave an old
-pre-migration build enabled alongside JEL. The shared guard protects the newly
-built aliases, not arbitrary older/upstream code.
-
-For subsequent bundle replacements, use `spicetify -e refresh` and reload Spotify.
-If you're installing only the built file, Node/npm are not needed to run the
-extension itself. Keep your existing theme; no Comfy-specific dependency is required.
-
-Open Just Enough Lyrics Settings from its topbar icon. For less background fetching,
-choose **When required** and disable **Now Playing sidebar lyrics**. An enabled
-sidebar requests lyrics on track changes even when the full page is closed.
-Each view has collapsible **Word sync** and **Line sync**
-settings. Word-timed lyrics displayed as Line use that viewer’s Line sync settings.
-**Text preset** copies editable text effects; changing an effect makes it Custom.
-Line sources use whole-line rendering and expose only supported effects. Turning
-Now Playing off collapses all its options while retaining their values. Fullscreen
-also covers the lyric page and cinema view.
-
-**Gap dots after (s)** and **Dot motion** are shared by both source cases in that
-viewer. Zero disables dots; positive values mean minimum real silence across all
-voices (100 means 100 seconds). Very short eligible gaps use static dots. Minimal
-is a text preset; it does not turn off independently enabled dots or backgrounds.
-
-**Timings → Hold highlight across gaps** and **Minimum timed segments per line**
-apply to synced lyrics from providers such as LRCLIB and Spotify. By
-default, internal gaps shorter than 5 seconds hold the completed lyric's
-highlight instead of showing dots. Below 2 distinct timed starts per lyric line
-on average, a source uses the viewer's Line sync profile. Set either field to
-0 to disable it. Auto prefers an equally detailed Word-sync alternative when
-a source needs a hold. A manual provider selection stays selected.
-
-Each view has one **Conversions** group: enable a language, choose its conversion,
-then choose **Replace** or **Above**. Japanese supports **Romaji**, orthographic
-**Kana**, and **Furigana** attached above kanji. Furigana preserves the original;
-switching back remembers the previous placement. Chinese uses pinyin and Korean
-uses romaja. Off shows Original and remembers the choices. Conversion starts only
-for an active view requesting that language; shared work is released per view.
-Settings apply immediately. Incomplete/invalid numbers keep the last valid value;
-credentials apply when editing finishes or Enter is pressed. Question-mark help
-explains controls, with Classic values at each tooltip's bottom. The existing text button in a lyric view
-changes only that view's language preference.
-**Behavior → Lyric delay (s)** applies to both views; **Delay offset (s)** adds a
-view-specific adjustment. Positive means later, negative means earlier.
-
-Old internal routes, saved credentials/cache keys and local helper commands remain
-compatible. `JustEnoughLyrics` is the runtime diagnostic handle;
-`BeautifulLyricsLocal` remains an alias to the same instance. The repository URL
-and upstream credits have not changed.
-
-## Limitations and troubleshooting
-
-Provider catalogs differ. Spotify currently supplies line/plain data in our tested
-responses; it is not a replacement for rich word timing. Spotify client endpoints
-can change. A 404 can simply mean a source has nothing for that recording.
-
-Caches currently have inherited expiry rules, not the planned exact 30-day policy.
-Cold Japanese conversion loads the local dictionary; uncertain source alignment
-falls back to Original. Furigana attaches only to safely aligned kanji ranges, leaving okurigana on the
-original baseline. Ambiguous readings are omitted. Above keeps the original
-voice below its reading. Failed conversions add no duplicate source row. Readings retain
-grouped source intervals and real gaps, not newly measured phoneme timing. Synthetic/native UI checks do not certify every song,
-script, font or client platform. See [LOCAL.md](LOCAL.md) for details and
-[VALIDATION.md](VALIDATION.md) for what was actually checked.
-
-For a bug report, include the Spotify track URI, selected source, Spotify/Spicetify
-versions, and reproduction steps. Don't post tokens or raw credential-bearing URLs.
-
-## Credits
-
-Original extension by [surfbryce / SoCalifornian](https://github.com/surfbryce).
-Local fork maintained by [BlankIsDumb](https://github.com/BlankIsDumb).
-Thanks to the lyric catalogs, community timing contributors, and bundled libraries.
-No project-wide license was found in the upstream repository or this checkout.
-This fork does not grant a license to the original author's code. Third-party
-dependencies retain their own licenses.
+Include the Spotify track link, which source the lyrics came from (the corner
+menu shows it), your Spotify and Spicetify versions, and how to make it happen.
+Don't paste tokens or URLs with credentials in them. A source returning nothing
+for a song usually just means it doesn't have that song.

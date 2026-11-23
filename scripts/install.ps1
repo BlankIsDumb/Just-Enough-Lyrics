@@ -16,6 +16,9 @@ function Get-ExtensionNames {
 function Test-LocalFork([string] $path) {
     if (-not (Test-Path -LiteralPath $path)) { return $false }
     $text = [IO.File]::ReadAllText($path)
+    # The bundle wrapper claims this fork-specific lease across versions and aliases.
+    if ($text.Contains("Symbol.for('JustEnoughLyrics/Runtime')")) { return $true }
+    # Older local bundles may predate the runtime lease.
     return $text.Contains('BeautifulLyricsLocal') -and $text.Contains('5.1.0-local.')
 }
 function Test-SamePath([string] $left, [string] $right) {
