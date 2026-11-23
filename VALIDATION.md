@@ -1,5 +1,79 @@
 # Validation
 
+## Pass 10 validation — 5.1.0-local.44, 2026-11-22
+
+The suite ran on local.44 as committed (4943724) in Spotify 1.2.99 on Windows
+(Spicetify 2.46.7) through a debugging harness, at volume 0. The settings, the
+Spicetify config and the player state were restored afterwards and verified.
+
+- Build: 714 of 715 tests passed (the AL02 case below). Two builds produced
+  byte-identical bundles (`20F4A3AF…`). Two other attempts were stopped by the
+  dictionary check before writing anything. The bundle contains no
+  original-author host and no credential literals.
+- Install: the installer replaced an old `beautiful-lyrics-local.mjs`
+  registration and left the config otherwise byte-identical; a second run
+  changed nothing. With all three file names registered, one copy ran.
+- Startup: 3 cold starts and 5 reloads each gave one runtime, one card and
+  loaded lyrics, with no JEL console errors. In 3 timed reloads JEL was ready
+  1.3–2.0 s after navigation, within 65 ms of Spotify's player.
+- Playback: seeks before the first line, mid-song, after the last line,
+  backward and while paused show the right line. Ten skips in 4.8 s made one
+  lookup and never showed the wrong song's lyrics. Track end, repeat-one, the
+  shared delay and the per-view offsets work. Clicking a line while paused on
+  the lyrics page left it unhighlighted in 2 of 3 tries (in one it dropped after
+  3 s): the click lands on
+  the line's first millisecond and Spotify's paused position can read just
+  before it. Left as is.
+- Views: 20 sidebar toggles; 10 page, cinema and fullscreen cycles (21 WebGL
+  contexts created, none leaked); a narrow window; Spotify zoom; minimize and
+  restore; the corner menus.
+- Sources and cache: each source's result shows its name and sync type, Auto
+  prefers word sync, and a manual pick holds until the song changes. With a
+  simulated "too many requests" answer from LRCLIB, the other four sources loaded
+  lyrics and LRCLIB was asked once in 66 s. After a reload, cached songs made no
+  lyric requests. Settings → Clear and "Clear this song's cache" refetch and
+  leave tokens alone. Local files, DJ and podcast episodes behave. Word timing
+  with a segment outside its line is rejected and the other sources are used.
+  With the page's network emulated offline, cached songs show; an uncached song
+  shows nothing until the network returns, because the lookup waits for Spotify's own track details,
+  and then loads by itself.
+- Settings: all 177 controls are named and have help, and the 109 enabled ones
+  save (57 were disabled by the current settings and 8 change data, so they were
+  not exercised). The 14 Reset and
+  Classic buttons each change only their own group. An edited preset reads
+  Custom at once and after a reload. Invalid numbers keep the last valid value.
+  Damaged settings JSON still starts, using defaults without overwriting the
+  stored values. A full settings sweep makes no lyric requests.
+- Themes: with Comfy, the lyrics card matches Spotify's other Now Playing
+  cards. With no theme, the card, lyrics page, fullscreen and settings render.
+- Edge cases: two songs over 20 minutes seek and scroll past 21 minutes; an
+  instrumental shows the no-lyrics message; changing songs with the settings
+  open works.
+- Network: JEL's requests go only to its lyric sources (some through
+  Spicetify), and none carries the Spotify username.
+- Two-hour soak of normal listening, mostly the card: the JavaScript heap after
+  garbage collection stayed between 142 and 155 MB, +0.9 MB per hour overall
+  but +5.2 MB per hour over the 7 card-only samples, just above the plan's
+  5 MB limit. DOM nodes rose from about 12,600 to 21,600 late in the run; the
+  detached ones were mostly Spotify's (two copies of a playlist page, the search
+  dropdown) and Spicetify's, with JEL holding only a small shell of the last
+  lyrics page. No heap snapshots were taken. Renderer and GPU memory rise on the
+  lyrics page and mostly fall back afterwards.
+- Renderer totals while playing, from the soak (Spotify's own drawing
+  included, so not JEL's cost alone): the renderer sends about 1.7 MB/s to the
+  GPU process with the card and about 11 MB/s on the lyrics page (135% of a
+  core there). Task Manager counts this as "I/O write bytes"; it is not disk,
+  and it stops when Spotify is minimized. JEL itself writes about 30 KB to disk
+  per new song.
+
+Not checked: one-line and empty-line lyrics (no example found), sleep and wake,
+Connect from a phone, Comfy with its artwork background off, the Marketplace and
+Linux.
+
+After the suite, the Spicy relay's command-line helper moved its state and log
+to the per-user temp folder (174b13d). Its tests pass on Windows; the
+macOS/Linux folder-safety tests have not run yet.
+
 ## macOS check fixes — 5.1.0-local.44, 2026-11-21
 
 A macOS run of local.43 (Apple silicon, 60 Hz, Spotify 1.2.99, Spicetify 2.46)

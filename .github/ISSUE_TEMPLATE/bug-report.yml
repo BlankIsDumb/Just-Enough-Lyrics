@@ -10,7 +10,6 @@ body:
       label: "How did you install Just Enough Lyrics?"
       multiple: false
       options:
-        - Marketplace
         - Windows installer (install.ps1)
         - Manually
     validations:

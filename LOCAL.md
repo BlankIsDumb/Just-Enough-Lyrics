@@ -40,7 +40,7 @@ target immediately. Whole-line display uses the viewer’s Line profile for all
 text effects, including word-timed songs displayed as Line. Its reading effects
 can inherit that profile or use the independent Line reading override.
 
-Show dots for last (s) limits how long eligible gaps display dots. Leave it blank
+Gap dots → Show for last (s) limits how long eligible gaps display dots. Leave it blank
 to show the full eligible gap. The window still ends just before the next vocal.
 
 ## Typography, context and following
@@ -81,7 +81,7 @@ the Fullscreen profile, "Fade with distance" dims each muted line by its
 distance from the shown range: the nearest keeps Opacity, and the value falls in
 equal steps over "Fade length" lines to "End opacity". Each line has one flat
 opacity; a line at 0% is hidden. The Now Playing card never fades. Hover or
-focus raises opacity to at least60% while retaining the chosen effects; zero
+focus raises opacity to at least 60% while retaining the chosen effects; zero
 opacity hides nonfocused hit targets. Reading opacity, including zero, remains
 independent. Focus alone never starts excluded timing animation. Reset Context
 restores All/All and Hide together. Distance gradient is deferred after private
@@ -123,6 +123,10 @@ Word timing outranks line timing; more distinct starts rank word-timed candidate
 Line-only selection uses fixed source preference rather than line count. Use the
 picker to override it. Local files use metadata lookup, not made-up Spotify IDs.
 
+Offline (tested with the page's network emulated offline), a cached song shows
+its lyrics; an uncached one shows nothing until the network returns, because the lookup waits on Spotify's own track details, then
+loads by itself.
+
 ## Cache behavior
 Provider results are cached on disk with absolute lifetimes: Musixmatch for 30
 days, AMLL, LRCLIB, Spotify and Spicy for 14 days. A "not found" result is kept
@@ -147,7 +151,7 @@ The settings modal uses centered headings, tiles and keyboard-accessible switche
 Now Playing and Fullscreen have versioned independent language preferences.
 Each view's Conversions "Enabled" switch gates its remembered language choices;
 the settings modal nests those choices inside a connected collapsible card.
-Presentation schema 8 reads schemas 1–7. Each view owns independent Word/Line
+Since schema 8 (which still reads schemas 1–7), each view owns independent Word/Line
 text cases plus universal cue settings, while language/master/Japanese form and
 delay remain view-wide. Untouched Classic/Auto v4 text adopts expressive Word and
 muted Line defaults; edited/non-Classic presets or detail choices are cloned into
@@ -255,8 +259,10 @@ implementation files are historical and are not used by the supported local buil
 their old hosted-release configuration is not read by the emitted extension.
 
 Development notes and old session reports are not installation instructions.
-No long-term GPU/memory benchmark or complete cross-platform runtime certification
-is claimed. Capability-based text scheduling retains the existing clock and
+A 2-hour Windows soak (local.44) kept the JavaScript heap within 142–155 MB
+(+0.9 MB per hour overall, +5.2 on the card alone; see VALIDATION.md). No
+long-term GPU benchmark or complete cross-platform runtime certification is
+claimed. Capability-based text scheduling retains the existing clock and
 background animation. Spring-enabled Classic compatibility components retain their
 local active/settling-voice cadence because the inherited solver's sleep flag does
 not mean zero residual velocity; spring-free text work uses indexed boundaries.
