@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, stat, symlink, writeFile, rm } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rename, stat, symlink, utimes, writeFile, rm } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 const exec = promisify(execFile);
+const refreshMs = 200;
+const refreshEnv = {JEL_SPICY_RELAY_REFRESH_MS:String(refreshMs)};
 
 async function freePort() {
   const reservation = http.createServer();
@@ -33,7 +36,7 @@ test('proxy CLI start/status/duplicate start/stop and stale ownership are safe',
   const port = await freePort();
   const directory = await mkdtemp(path.join(os.tmpdir(),'bl-proxy-test-'));
   const statePath = path.join(directory,`relay-${port}.json`);
-  const run = runCli('spicy-proxy.mjs', port);
+  const run = runCli('spicy-proxy.mjs', port, {...process.env, ...refreshEnv});
   const cli = command => run(command, '--state-dir', directory);
   t.after(async () => { await cli('stop').catch(()=>{}); await rm(directory,{recursive:true,force:true}); });
   await assert.rejects(cli('status'), e => e.code === 1);
@@ -42,11 +45,19 @@ test('proxy CLI start/status/duplicate start/stop and stale ownership are safe',
   assert.match((await cli('status')).stdout,/managed by this CLI/);
   assert.match((await cli('start')).stdout,/Already running/);
   assert.equal(await readFile(statePath,'utf8'),saved);
-  // A stale file must not authorize shutdown of a different relay instance.
-  await writeFile(statePath,JSON.stringify({...JSON.parse(saved),instance:'stale'}));
+  // Install another instance's file atomically so a pending tick can only touch the old file.
+  const foreign = JSON.stringify({...JSON.parse(saved),instance:'stale'});
+  const replacement = path.join(directory, 'replacement.json');
+  const oldTime = new Date('2020-01-01T00:00:00Z');
+  await writeFile(replacement, foreign, {mode:0o600});
+  await utimes(replacement, oldTime, oldTime);
+  await rename(replacement, statePath);
   try {
+    await delay(refreshMs * 3);
     await assert.rejects(cli('stop'),/not managed/);
     assert.match((await cli('status')).stdout,/unmanaged/);
+    assert.equal(await readFile(statePath, 'utf8'), foreign);
+    assert.equal((await stat(statePath)).mtimeMs, oldTime.getTime());
   } finally { await writeFile(statePath,saved); }
   const denied = await fetch(`http://127.0.0.1:${port}/control/stop`, {method:'POST',headers:{Origin:'https://xpui.app.spotify.com','X-Relay-Control':JSON.parse(saved).secret}});
   assert.equal(denied.status,403);
@@ -79,6 +90,54 @@ test('proxy CLI uses the per-user temp directory for default state and logs', as
   assert.match(status, /managed by this CLI/);
   assert.ok(status.includes(statePath));
   assert.match((await cli('stop')).stdout, /Stopped/);
+  await assert.rejects(stat(statePath), {code:'ENOENT'});
+});
+
+test('proxy CLI refreshes temp state and repairs it when deleted', async t => {
+  const port = await freePort();
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'bl-proxy-refresh-'));
+  const {env, stateDir} = defaultStatePaths(directory);
+  const cli = runCli('spicy-proxy.mjs', port, {...env, ...refreshEnv});
+  const statePath = path.join(stateDir, `relay-${port}.json`);
+  const logPath = path.join(stateDir, `relay-${port}.log`);
+  t.after(async () => { await cli('stop').catch(() => {}); await rm(directory, {recursive:true, force:true}); });
+
+  const waitForRefresh = async (check, message) => {
+    const deadline = performance.now() + 5 * refreshMs;
+    do {
+      if (await check()) return;
+      await delay(25);
+    } while (performance.now() < deadline);
+    assert.fail(message);
+  };
+  assert.match((await cli('start')).stdout, /Started/);
+  const saved = await readFile(statePath, 'utf8');
+  const oldTime = new Date('2020-01-01T00:00:00Z');
+  const paths = [statePath, logPath, stateDir];
+  for (const file of paths) await utimes(file, oldTime, oldTime);
+  await waitForRefresh(async () => {
+    const times = await Promise.all(paths.map(file => stat(file)));
+    return times.every(info => info.mtimeMs > oldTime.getTime() && info.atimeMs > oldTime.getTime());
+  }, 'Expected the state file, log, and state directory timestamps to refresh');
+  assert.equal(await readFile(statePath, 'utf8'), saved);
+
+  await rm(statePath);
+  try {
+    await waitForRefresh(async () => {
+      try { return await readFile(statePath, 'utf8') === saved; }
+      catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return false;
+      }
+    }, 'Expected the original state to be recreated');
+  } catch (error) {
+    // Restore the control secret so the cleanup hook can still stop the test relay.
+    await writeFile(statePath, saved, {mode:0o600});
+    throw error;
+  }
+  assert.match((await cli('status')).stdout, /managed by this CLI/);
+  assert.match((await cli('stop')).stdout, /Stopped/);
+  await delay(refreshMs * 2);
   await assert.rejects(stat(statePath), {code:'ENOENT'});
 });
 

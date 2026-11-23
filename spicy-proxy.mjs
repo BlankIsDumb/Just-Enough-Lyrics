@@ -2,7 +2,7 @@
 // Cross-platform lifecycle manager. API keys remain in Spotify, never here.
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, writeFile, unlink, open } from 'node:fs/promises';
+import { lstat, mkdir, readFile, writeFile, unlink, open, utimes } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,10 +72,39 @@ function managed(info, saved) {
 }
 async function serve() {
   const instance = randomUUID(), secret = randomBytes(32).toString('hex');
+  const stateContents = JSON.stringify({pid:process.pid,instance,secret});
+  const logPath = path.join(directory, `relay-${port}.log`);
+  const writeState = (flag = 'w') => writeFile(statePath, stateContents, {mode:0o600, flag});
   let stopping = false, stateDirectoryReady = false;
+  let refreshTimer, refreshing;
+  const refreshState = async () => {
+    const file = await open(statePath, 'r+').catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    const now = new Date();
+    if (file) {
+      try {
+        // Check ownership and touch through the same handle in case the path is replaced.
+        const saved = JSON.parse(await file.readFile('utf8'));
+        if (saved?.instance !== instance) return;
+        await file.utimes(now, now).catch(() => {});
+      } finally {
+        await file.close();
+      }
+    } else {
+      await prepareStateDirectory();
+      // A file created since the open failed must be left alone.
+      await writeState('wx');
+    }
+    // Foreground runs may have no log, and a cleaner can remove it independently.
+    await Promise.allSettled([utimes(logPath, now, now), utimes(directory, now, now)]);
+  };
   const stop = async () => {
     if (stopping) return;
     stopping = true;
+    clearInterval(refreshTimer);
+    // Finish any pending write before releasing the port or cleaning up its state.
+    if (refreshing) await refreshing;
     server.close();
     server.closeAllConnections();
     // A replacement process must never lose its state file to this cleanup.
@@ -90,8 +119,15 @@ async function serve() {
     await prepareStateDirectory();
     stateDirectoryReady = true;
     // Written only after owning the port; concurrent starts cannot overwrite it.
-    await writeFile(statePath, JSON.stringify({pid:process.pid,instance,secret}), {mode:0o600});
+    await writeState();
   } catch (error) { await stop(); throw error; }
+  const testRefreshMs = Number(process.env.JEL_SPICY_RELAY_REFRESH_MS);
+  const refreshMs = Number.isInteger(testRefreshMs) && testRefreshMs > 0 && testRefreshMs <= 2_147_483_647
+    ? testRefreshMs : 3_600_000;
+  refreshTimer = setInterval(() => {
+    if (refreshing) return;
+    refreshing = refreshState().catch(() => {}).finally(() => { refreshing = undefined; });
+  }, refreshMs).unref();
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   console.log(`Spicy proxy listening at ${base} (PID ${process.pid}).`);
