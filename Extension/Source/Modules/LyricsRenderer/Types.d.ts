@@ -1,5 +1,6 @@
 // Packages
-import Spring from "@Universal/Modules/LegacySpring.ts"
+import type { AnnotationLayoutJob } from "./AnnotationLayout.ts"
+import type { TextSprings } from "./RenderEffects.ts"
 import { Event } from "@Universal/Modules/Signal.ts"
 
 // General Types
@@ -8,14 +9,10 @@ type TimeValue = {
 	Value: number;
 }
 type TimeValueRange = TimeValue[]
-type Springs = {
-	Scale: Spring;
-	YOffset: Spring;
-	Glow: Spring;
-}
+type Springs = TextSprings
 type LiveText = {
 	Object: HTMLSpanElement;
-	Springs: Springs;
+	Springs?: Springs;
 }
 type LyricState = ("Idle" | "Active" | "Sung")
 
@@ -29,7 +26,12 @@ interface SyncedVocals extends BaseVocals {
 	// Public Methods
 	Animate(songTimestamp: number, deltaTime: number, isImmediate?: true): void
 	SetBlur(blurDistance: number): void
+	NeedsFrame(): boolean
 	IsActive(): boolean
+	HasAnnotations?(): boolean
+    PrepareSourceWrapping?(): (() => void) | undefined
+	PrepareAnnotations?(fontGeneration?: number): AnnotationLayoutJob | undefined
+	MeasureAnnotations?(fontGeneration?: number): void
 	GetScrollTarget?(): { Element: HTMLElement; StartTime: number }
 }
 

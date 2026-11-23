@@ -11,7 +11,7 @@ body:
       options:
         - label: "IF you are reporting multiple songs, add \", ...\" to the end of your title."
           required: true
-        - label: "For every song you want to report, check Musixmatch or Apple Music and check to see if they even have Lyrics for the Songs you are reporting."
+        - label: "For every song you want to report, check whether Musixmatch, LRCLIB, AMLL or Spotify itself has lyrics for the songs you are reporting."
           required: true
   - type: textarea
     id: "song-links"

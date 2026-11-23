@@ -1,5 +1,23 @@
+.BL-CornerCredit {
+  background: rgba(0,0,0,.5);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--spice-text, #eee);
+  text-align: right;
+  min-width: 0;
+  flex: 0 1 auto;
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+  &[hidden] { display: none; }
+  a { color: inherit; text-decoration: underline; }
+}
+.BL-Settings:focus { outline: none; }
 .BL-Settings,
-.BL-ProviderMenu {
+.BL-CornerMenu {
   color: var(--spice-text, #eee);
   font-family: inherit;
   h3 {
@@ -14,7 +32,8 @@
     font-size: 14px;
   }
   input,
-  select {
+  select,
+  .BL-Stepper output {
     color: var(--spice-text, #eee);
     background: var(--spice-card, #333);
     border: 1px solid var(--spice-button, #777);
@@ -30,28 +49,98 @@
   }
 }
 // Independent of Comfy's modal-open class: the same layout works with other themes.
-.BL-Settings {
+.BL-Settings, .BL-CornerMenu {
   padding: 0;
   font-size: 16px;
-  h3, h4 {
+  h3 {
     text-align: center;
-    font-size: 24px;
+    font-size: 20px;
     font-weight: 700;
-    margin: 24px 0 12px;
-    padding: 5px 0;
+    margin: 28px 0 12px;
+    padding: 0;
   }
-  h3:first-child { margin-top: 4px; }
-  label {
-    margin: 8px 0;
-    padding: 20px 16px;
-    min-height: 64px;
+  > section:first-of-type > h3 { margin-top: 4px; }
+  // Put the trailing gap before the status line, so a visible sticky footer can
+  // still reach the scroll boundary instead of stopping above form padding.
+  > section:last-of-type { padding-bottom: 28px; }
+  .BL-Block {
+    --BL-Indent: 16px;
     background: var(--background-tinted-base, rgba(255,255,255,.07));
     border-radius: 10px;
+    overflow: hidden;
+  }
+  label {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border-radius: 0;
     font-size: 16px;
     font-weight: 600;
+    line-height: 20px;
     cursor: pointer;
   }
-  select { max-width: 60%; min-width: 0; }
+  input[type="number"], input[type="text"], input[type="password"], select, .BL-Stepper output {
+    height: 32px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    font-size: 14px;
+    font-weight: 400;
+  }
+  select { max-width: 55%; min-width: 0; }
+  input[type="number"] { flex: 0 0 80px; width: 80px; min-width: 0; }
+  .BL-HelpRow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 16px 12px var(--BL-Indent, 16px);
+    height: 56px;
+    box-sizing: border-box;
+    border-radius: 0;
+    background: none;
+    label { flex: 0 1 auto; min-width: 0; }
+    > input, > select { margin-left: auto; }
+    > input[type="text"] { min-width: 0; width: 50%; }
+    // Keep label + help together; only the number consumes the remaining space.
+    // Credentials use the second line for their full-width input instead.
+    &:has(> output), &.BL-TokenTile {
+      height: 88px;
+      padding: 8px 16px 8px var(--BL-Indent, 16px);
+      flex-wrap: wrap;
+      align-content: center;
+      gap: 8px 12px;
+      > input[type="number"] { flex: 0 0 80px; }
+      > output { flex-basis: 100%; font-size: 13px; line-height: 18px; color: var(--spice-subtext, #bbb); }
+    }
+    .BL-HelpButton {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 32px;
+      width: 32px;
+      height: 32px;
+      box-sizing: border-box;
+      padding: 8px;
+      border-radius: 4px;
+      background: none;
+      color: var(--spice-subtext, #bbb);
+      cursor: help;
+      &:hover, &:focus-visible { color: var(--spice-text, #fff); }
+      svg { flex: 0 0 16px; }
+    }
+  }
+  .BL-GroupHeader { background: rgba(255,255,255,.05); }
+  // Stable accessible descriptions remain available before a tooltip opens.
+  .BL-HelpDescription {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   // Keep a real checkbox for keyboard/form semantics; only its presentation changes.
   input[type="checkbox"] {
     appearance: none;
@@ -74,7 +163,7 @@
       width: 14px;
       height: 14px;
       border-radius: 50%;
-      background: #fff;
+      background: var(--spice-text, #fff);
       transition: transform .15s;
     }
     &:checked {
@@ -82,18 +171,54 @@
       &::after { transform: translateX(16px); }
     }
   }
-  .BL-TokenTile { flex-direction: column; align-items: stretch; gap: 12px; }
+  // The checkbox's margin reset above must not consume the help row's free space.
+  // Keep the switch at the right edge while title + question icon stay together.
+  .BL-HelpRow > input[type="checkbox"] { margin-left: auto; }
+  .BL-TokenTile input { flex: 0 0 100%; }
   input[type="password"] { width: 100%; box-sizing: border-box; font-weight: 400; }
-  p { font-size: .9rem; line-height: 1.5; color: var(--spice-subtext, #bbb); margin: 12px 4px; }
+  p { font-size: .9rem; line-height: 1.5; color: var(--spice-subtext, #bbb); }
+  .BL-Block p { margin: 0; padding: 12px 16px 12px var(--BL-Indent, 16px); }
+  p[role="status"] {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 8px 12px;
+    background: var(--spice-main, #181818);
+    font-size: 12px;
+    &:empty { display: none; }
+  }
+  .BL-ButtonRow { display: flex; flex-wrap: wrap; justify-content: flex-end; padding: 12px 16px 12px var(--BL-Indent, 16px); gap: 8px; }
   button {
     border: 0;
     border-radius: 8px;
-    padding: 10px 24px;
+    height: 32px;
+    box-sizing: border-box;
+    padding: 0 14px;
     font: inherit;
+    font-size: 14px;
     font-weight: 600;
     background: var(--spice-button, #777);
     color: var(--spice-text, #fff);
     cursor: pointer;
+  }
+}
+.BL-SettingsHelpPopup, .BL-CornerMenu {
+  border: 1px solid var(--spice-button-disabled, #555);
+  border-radius: 6px;
+  background: var(--spice-card, #282828);
+  color: var(--spice-text, #eee);
+  box-shadow: 0 4px 16px #0006;
+}
+.BL-SettingsHelpPopup {
+  max-width: 280px;
+  padding: 10px 12px;
+  font: 13px/1.45 var(--font-family, sans-serif);
+  .BL-HelpClassic {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--spice-button-disabled, #555);
+    color: var(--spice-subtext, #bbb);
   }
 }
 .spicetify-popup-container:has(.BL-Settings) {
@@ -110,43 +235,164 @@
     scrollbar-width: thin;
   }
 }
-.BL-ProviderMenu {
-  padding: 16px;
-  min-width: 320px;
-  max-width: calc(100vw - 32px);
-  background: var(--spice-main, #181818);
-  border: 1px solid var(--spice-button, #777);
-  border-radius: 6px;
-  select {
-    max-width: 240px;
-  }
-}
-.BL-Attribution {
-  position: absolute;
-  bottom: 8px;
-  right: 16px;
+.BL-CornerControls {
+  align-items: flex-end;
   max-width: calc(100% - 32px);
-  z-index: 5;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: var(--spice-main, #181818);
-  color: var(--spice-subtext, #ccc);
-  font: 12px/1.4 sans-serif;
-  a {
-    color: inherit;
-    text-decoration: underline;
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 102;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+  > button {
+    flex: 0 0 40px;
+    // A wrapped credit can be taller than the buttons; keep their bottom inset.
+    align-self: flex-end;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: rgba(0,0,0,.5);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+    color: var(--spice-text, #eee);
+    cursor: pointer;
+    pointer-events: auto;
+    svg { width: 16px; height: 16px; }
+    &:focus-visible { outline: 2px solid var(--spice-button-active, #fff); outline-offset: 2px; }
   }
 }
-// Keep the anchor measurable when fullscreen's existing inactivity fade runs.
-// Otherwise an open popup jumps to the viewport origin as its button disappears.
-.ViewControls.BL-ProviderOpen {
-  display: flex !important;
-  opacity: 1 !important;
+.BL-CornerMenu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  width: 240px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  pointer-events: auto;
+  font-size: 14px;
+  line-height: 20px;
+  // Host display resets must not expose closed popovers or their tab stops.
+  &:not(:popover-open) { display: none; }
+  h3 { margin: 0; padding: 10px 8px; font-size: 14px; font-weight: 700; text-align: left; }
+  .BL-QuickRow, .BL-ProviderChoice, .BL-AllSettings, .BL-ClearSong {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    width: 100%;
+    height: 40px;
+    margin: 0;
+    padding: 0 8px;
+    border-radius: 4px;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  // Inset rows leave room for theme-defined button corners and selection tints.
+  .BL-ProviderChoice, .BL-AllSettings, .BL-ClearSong {
+    background: transparent;
+    text-align: left;
+    &:hover:not(:disabled), &[aria-pressed="true"] { background: rgba(255,255,255,.07); }
+    &:focus-visible { outline-offset: -2px; }
+  }
+  .BL-MenuDivider { height: 1px; margin: 4px 0; background: var(--spice-button-disabled, #555); }
+  .BL-ProviderCheck { flex: 0 0 16px; }
+  .BL-ProviderName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .BL-SyncTag { margin-left: auto; font-size: 12px; font-weight: 400; }
+  .BL-Stepper {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    button { width: 28px; height: 28px; padding: 0; }
+    output { width: 36px; height: 28px; padding: 3px 0; text-align: center; font-variant-numeric: tabular-nums; }
+  }
+  .BL-QuickRow[aria-disabled="true"], .BL-QuickRow.BL-QuickDisabled, button:disabled { opacity: .5; cursor: default; }
+  .BL-ClearSong[aria-disabled="true"] { opacity: .5; cursor: default; }
 }
-
 // Spotify's native title-bar drag surface overlaps the injected right-side
 // buttons. Mark each wrapper and descendant explicitly, independent of load order.
 .main-actionButtons .spicetify-topbar-button,
 .main-actionButtons .spicetify-topbar-button * {
   -webkit-app-region: no-drag !important;
+}
+
+.BL-Settings {
+  .BL-ViewOptions { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+  .BL-ViewOptions[hidden] { display: none; }
+  .BL-GroupOptions {
+    border: 0;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    background: rgba(0,0,0,.15);
+    // Shared reading styles inherit the language-row depth and add no shade.
+    &.BL-ReadingStyle { background: none; }
+  }
+  // Bands always cover the whole block. Only their row contents are indented;
+  // the right inset stays fixed, including for nested summaries and buttons.
+  // Count real bands (not the shared Reading style fieldset). Six levels cover
+  // the current tree without a self-referential custom-property calculation.
+  $band: ".BL-GroupOptions:not(.BL-ReadingStyle)";
+  $bands: $band;
+  @for $depth from 1 through 6 {
+    #{$bands} { --BL-Indent: #{16px * ($depth + 1)}; }
+    $bands: "#{$bands} #{$band}";
+  }
+  .BL-CaseSettings {
+    margin: 0;
+    border-radius: 0;
+    background: none;
+    > summary {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 56px;
+      box-sizing: border-box;
+      cursor: pointer;
+      padding: 12px 16px 12px var(--BL-Indent, 16px);
+      font-weight: 700;
+      list-style: none;
+      &::-webkit-details-marker { display: none; }
+      &::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        flex: 0 0 7px;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: rotate(-45deg);
+        transition: transform .15s;
+      }
+    }
+    &[open] > summary::before { transform: rotate(45deg); }
+    > summary:focus-visible { outline: 2px solid var(--spice-button-active, #fff); outline-offset: -2px; }
+  }
+}
+
+// Author display rules outrank the browser's [hidden] default. Relevance flags
+// must remove layout and focus boxes even under host/theme display resets.
+.BL-Settings [hidden] { display: none !important; }
+
+.BL-Settings .BL-HelpRow.BL-HorizontalSpacing {
+  // Three lines keep the slider and measured output readable without changing
+  // ordinary row heights. Per-column resets live in the Typography button row.
+  height: 104px;
+  > input[type="range"] { order: 1; flex: 0 0 100%; width: 100%; height: 16px; box-sizing: border-box; min-width: 0; margin: 0; padding: 0; accent-color: var(--spice-button, #1db954); }
+  > output { order: 2; }
+}
+
+// Hide disables remembered appearance controls without disabling the mode menu.
+.BL-Settings .BL-ContextAppearance {
+  border: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
 }

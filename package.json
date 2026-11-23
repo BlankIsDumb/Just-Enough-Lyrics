@@ -1,7 +1,7 @@
 {
-  "name": "beautiful-lyrics-local",
+  "name": "just-enough-lyrics",
   "private": true,
-  "version": "5.1.0-local.5",
+  "version": "6.0.0",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

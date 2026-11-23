@@ -23,7 +23,7 @@ import {
 	SongLyrics, SongLyricsLoaded, HaveSongLyricsLoaded
 } from "@Spices/Spicetify/Services/Player/mod.ts"
 
-import { GetBehaviorSettings, OnProviderSettingsChanged } from "@Spices/Spicetify/Services/Player/ProviderSettings.ts"
+import { GetBehaviorSettings, OnBehaviorSettingsChanged } from "@Spices/Spicetify/Services/Player/ProviderSettings.ts"
 
 // Components
 import CardView from "./Card/mod.ts"
@@ -33,6 +33,7 @@ import FullscreenPageView from "./Page/Fullscreen.ts"
 // Our Modules
 import { CreateElement } from "./Shared.ts"
 import Icons from "./Icons.ts"
+import { PresentationSettings } from "../PresentationSettings.ts"
 
 // Create our maid
 const ViewMaid = GlobalMaid.Give(new Maid())
@@ -53,7 +54,7 @@ let SetPlaybarPageIconActiveState: (isActive: boolean) => void
 let ActivePageView: (ContainedPageView | FullscreenPageView | undefined)
 
 // Wait for Spotify to start our processing
-OnSpotifyReady
+export const ViewReady = OnSpotifyReady
 .then( // Playbar Icons
 	() => {
 		// Store references for our buttons
@@ -189,6 +190,7 @@ OnSpotifyReady
 						return
 					} else if (HaveSongLyricsLoaded === false) { // Render a template if we're still loading our lyrics
 						const card = nowPlayingViewMaid.Give(CreateElement<HTMLDivElement>(LoadingLyricsCard), "Card")
+						card.dataset.cardHeight = PresentationSettings.getLayout("NowPlaying").cardHeight
 						cardAnchor.after(card)
 
 						return
@@ -245,7 +247,7 @@ OnSpotifyReady
 			CheckForSidebar()
         }
         ConfigureSidebar()
-        ViewMaid.Give(OnProviderSettingsChanged(ConfigureSidebar))
+        ViewMaid.Give(OnBehaviorSettingsChanged(ConfigureSidebar))
 
 	}
 )
@@ -306,7 +308,11 @@ OnSpotifyReady
 						(element.attributes.getNamedItem("data-testid")?.value === "fullscreen-mode-button")
 						&& (element.id !== "BeautifulLyricsFullscreenButton")
 					) {
-						(element as HTMLElement).style.display = "none"
+						const button = element as HTMLElement
+						const previousDisplay = button.style.display
+						button.style.display = "none"
+						// Disposal/startup rollback must return Spotify's own control.
+						ViewMaid.Give(() => { button.style.display = previousDisplay })
 					}
 				}
 			}

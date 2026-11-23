@@ -4,11 +4,21 @@
 	background-color: var(--background-tinted-base) !important;
 	border-radius: 8px !important;
 	opacity: 0.35;
+	&[data-card-height="extended"] { height: 500px; }
+	&[data-card-height="max"] { height: 620px; }
 }
 
 #BeautifulLyrics-CardView {
 	display: flex;
 	max-height: 340px;
+	&[data-card-height="extended"] {
+		max-height: 500px;
+		.LyricsContent .ContentContainer { height: 40cqh; max-height: 427px; }
+	}
+	&[data-card-height="max"] {
+		max-height: 620px;
+		.LyricsContent .ContentContainer { height: 51cqh; max-height: 547px; }
+	}
 	background-color: var(--background-tinted-base) !important;
 	border-radius: 8px;
 	padding: 16px;
@@ -24,6 +34,18 @@
 
 	z-index: 1;
 
+	// Scope the opt-in background to our card. Keep existing padding, scroll
+	// masks and follow geometry; siblings in the theme's sidebar are untouched.
+	&.BeautifulLyricsBackground {
+		isolation: isolate;
+		border-radius: 8px;
+
+		> .BeautifulLyricsBackground-Container {
+			z-index: -1;
+			border-radius: 8px;
+		}
+	}
+
 	.Header {
 		display: flex;
 		height: 25px;
@@ -36,6 +58,7 @@
 
 		align-items: center;
 		gap: 8px;
+		overflow: visible;
 
 		-webkit-box-align: center;
 		-ms-flex-align: center;
@@ -45,77 +68,42 @@
 			-webkit-box-orient: vertical;
 
 			-webkit-box-flex: 1;
-			flex: 1 1 0%;
+			flex: 0 0 auto;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			-webkit-line-clamp: 1;
 		}
 
-		.ShowLyrics {
-			display: inline-flex;
-			background-color: transparent;
-			border-radius: 9999px;
-			min-inline-size: 0px;
-			min-block-size: var(--encore-control-size-smaller, 32px);
-			padding-block-start: calc(var(--encore-spacing-tighter-4, 4px) - 1px);
-			padding-block-end: calc(var(--encore-spacing-tighter-4, 4px) - 1px);
-			padding-inline-start: calc(var(--encore-spacing-base, 16px) - 1px);
-			padding-inline-end: calc(var(--encore-spacing-base, 16px) - 1px);
-			border: 1px solid rgb(255 255 255 / 62%);
-			box-sizing: border-box;
-
-			position: relative;
-
-			cursor: pointer;
-			
-			touch-action: manipulation;
-
-			vertical-align: middle;
-			transform: translate3d(0px, 0px, 0px);
-
-			color: var(--text-base, #000000);
-			font-size: 0.875rem;
-			font-weight: 700;
-			font-family: var(--font-family, CircularSp, CircularSp-Arab, CircularSp-Hebr, CircularSp-Cyrl, CircularSp-Grek, CircularSp-Deva, var(--fallback-fonts, sans-serif));
-			text-align: center;
-			text-decoration: none;
-			text-transform: none;
-
-			align-items: center;
-			justify-content: center;
-
-			overflow-wrap: anywhere;
-
-			transition-duration: 33ms;
-			transition-property: background-color, border-color, color, box-shadow, filter, transform;
-
-			-webkit-box-align: center;
-			-webkit-box-pack: center;
-			-webkit-tap-highlight-color: transparent;
-
-			user-select: none;
+		.BL-CardCredit {
+			flex: 1 1 0;
+			min-width: 0;
+			text-align: right;
+			font-size: 13px;
+			line-height: 16px;
+			font-weight: 400;
+			color: var(--spice-subtext, #b3b3b3);
+			&[hidden] { display: none; }
+			a { color: inherit; text-decoration: underline; }
+			.BL-CardCreditLine { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+			&[data-rows="2"] {
+				height: 32px;
+				.BL-CardCreditPeople {
+					display: flex;
+					justify-content: flex-end;
+					min-width: 0;
+					white-space: nowrap;
+				}
+				.BL-CreditPerson {
+					flex: 0 1 auto;
+					min-width: 0;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					white-space: nowrap;
+				}
+				.BL-CreditSep { flex: 0 0 auto; white-space: pre; }
+			}
 		}
 
-		.Controls {
-			display: flex;
-			opacity: 0;
-
-			gap: 8px;
-
-			-webkit-margin-end: -4px;
-			margin-inline-end: -4px;
-
-			-webkit-transition: opacity .2s;
-			transition: opacity .2s;
-
-			--ViewControlSize: 30px;
-		}
-	}
-
-	&:hover {
-		.Header .Controls {
-			opacity: 1;
-		}
 	}
 
 	.LyricsContent {
@@ -128,20 +116,40 @@
 		font-size: 1.5rem;
 		line-height: 2.5rem;
 
-		-webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 16px, var(--spice-sidebar) 24px, var(--spice-sidebar) calc(100% - 64px), transparent calc(100% - 16px), transparent);
-		mask-image: linear-gradient(180deg, transparent 0, transparent 16px, var(--spice-sidebar) 24px, var(--spice-sidebar) calc(100% - 64px), transparent calc(100% - 16px), transparent);
-
 		overflow: hidden;
 
 		margin: -16px;
 
 		.ContentContainer {
 			display: block;
-			width: 100cqw;
+			// Clip edges sit 16px outside the text so the active line's glow is
+			// not cut at the left and right; the content box stays 100cqw.
+			width: calc(100cqw + 32px);
+			box-sizing: border-box;
+			padding-inline: 16px;
+			margin-inline: -16px;
 			height: 25cqh;
+            // The card caps at340px: subtract outer padding, header and gap.
+            // A tall ancestor's25cqh otherwise leaves a scrollport extending
+            // below LyricsContent's real clip/mask, hiding the natural last line.
+            max-height: calc(340px - 32px - 25px - 16px);
 			container-type: size;
+
+			// Keep the fades in the same coordinates as the Card follow bounds.
+			mask-image: linear-gradient(to bottom, transparent, black 8px, black calc(100% - 8px), transparent);
 
 			z-index: 100;
 		}
 	}
+
+	// SimpleBar copies the root's padding onto its content element and a
+	// negative margin onto its wrapper: the scrollport widens, the text stays.
+	.LyricsScrollContainer {
+		box-sizing: border-box;
+		width: calc(100cqw + 32px);
+		padding-inline: 16px;
+		margin-inline: -16px;
+	}
+	.Lyrics { overflow-clip-margin: 16px; }
+	.simplebar-track.simplebar-vertical { right: 16px; }
 }

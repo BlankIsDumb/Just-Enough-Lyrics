@@ -11,10 +11,9 @@ import { Defer, Timeout } from "@Universal/Modules/Scheduler.ts"
 import {
 	GlobalMaid,
 	OnSpotifyReady,
-	SpotifyPlayer, SpotifyPlatform, SpotifyURI, SpotifyRequestBuilder, SpotifyHistory,
-	ShowNotification
+	SpotifyPlayer, SpotifyPlatform, SpotifyURI, SpotifyRequestBuilder, SpotifyHistory
 } from "../Session.ts"
-import { GetExpireStore } from '../Cache.ts'
+import { GetExpireStore, GetMemoryStore } from '../Cache.ts'
 
 // Our Modules
 import {
@@ -22,8 +21,10 @@ import {
 	type ProviderLyrics, type TransformedLyrics, type RomanizedLanguage
 } from "./LyricUtilities.ts"
 
-import { FetchLyricCandidates } from "./LyricsProviders.ts"
-import { OnProviderSettingsChanged, GetBehaviorSettings } from "./ProviderSettings.ts"
+import { FetchLyricLookup, type ProviderOutcome } from "./LyricsProviders.ts"
+import { ClearTrackLyricsCache } from "./LyricsCache.ts"
+import { OnProviderSettingsChanged, OnBehaviorSettingsChanged, GetBehaviorSettings, GetRichSyncSettings, OnRichSyncSettingsChanged } from "./ProviderSettings.ts"
+import { SelectCompensatedLyrics } from "../../../../Source/Modules/RichSyncCompensation.ts"
 import { lyricsRequired } from "./LyricDemand.mjs"
 import { createLyricRequestGate } from "./LyricRequestGate.mjs"
 
@@ -37,6 +38,8 @@ PlayerMaid.Give(() => lyricRequestGate.dispose())
 
 // Create our signals/expose events
 type TimeStepped = (deltaTime: number, skipped?: true) => void
+let timeSteppedSubscribers = 0
+let UpdateClockMode: (() => void) | undefined
 const [
 	SongChangedSignal, SongContextChangedSignal,
 	SongDetailsLoadedSignal, SongLyricsLoadedSignal,
@@ -46,7 +49,10 @@ const [
 ] = PlayerMaid.GiveItems(
 	new Signal(), new Signal(),
 	new Signal(), new Signal(),
-	new Signal(), new Signal<TimeStepped>(),
+	new Signal(), new Signal<TimeStepped>(count => {
+		timeSteppedSubscribers = count
+		UpdateClockMode?.()
+	}),
 	new Signal(), new Signal(),
 	new Signal()
 )
@@ -204,10 +210,17 @@ export let HaveSongDetailsLoaded: boolean = false
 const TrackInformationStore = GetExpireStore<TrackInformation>(
 	"Player_TrackInformation", 2,
 	{
-		Duration: 2,
-		Unit: "Weeks"
+		Duration: 14,
+		Unit: "Days"
 	},
-	true
+	true,
+	// These are the fields used below. Invalid metadata must trigger a refetch
+	// rather than failing later while preparing the current track's details.
+	(content: any) => !!content && typeof content.name === "string"
+		&& Array.isArray(content.artist) && content.artist.every((a: any) => typeof a?.gid === "string" && typeof a?.name === "string")
+		&& typeof content.album?.gid === "string" && Array.isArray(content.album.artist)
+		&& content.album.artist.every((a: any) => typeof a?.gid === "string" && typeof a?.name === "string")
+		&& (content.external_id === undefined || (Array.isArray(content.external_id) && content.external_id.every((e: any) => typeof e?.type === "string" && typeof e?.id === "string")))
 )
 const SongNameFilters = [
 	/\s*(?:\-|\/)\s*(?:(?:Stereo|Mono)\s*)?Remastered(?:\s*\d+)?/,
@@ -215,6 +228,7 @@ const SongNameFilters = [
 	/\s*\(\s*(?:Stereo|Mono)(?:\s*Mix)?\)?/
 ]
 const LoadSongDetails = () => {
+	const cacheGeneration = TrackInformationStore.GetGeneration()
 	// Remove our prior details state
 	SongDetails = undefined, HaveSongDetailsLoaded = false
 
@@ -268,7 +282,7 @@ const LoadSongDetails = () => {
 						)
 						.then(
 							(trackInformation) => {
-								TrackInformationStore.SetItem(songAtUpdate.Id, trackInformation)
+								void TrackInformationStore.SetItem(songAtUpdate.Id, trackInformation, cacheGeneration)
 								return trackInformation
 							}
 						)
@@ -329,45 +343,68 @@ const LoadSongDetails = () => {
 			if (Song !== songAtUpdate) return;
 			HaveSongDetailsLoaded = true;
 			SongDetailsLoadedSignal.Fire();
-			console.warn("Beautiful Lyrics: track details unavailable");
+			console.warn("Just Enough Lyrics: track details unavailable");
 		})
 	}
 }
 
 // Handle our Lyrics
-const TransformedLyricsStore = GetExpireStore<TransformedLyrics | false>(
-	"BeautifulLyricsLocal_Transformed", 2,
-	{
-		Duration: 1,
-		Unit: "Months"
-	},
-	true
-)
+const TransformedLyricsStore = GetMemoryStore<TransformedLyrics>('Transformed', 40)
 
 export let SongLyrics: (TransformedLyrics | undefined) = undefined
 export let SongLyricsError: string | undefined
+export let SongLyricsOutcomes: ProviderOutcome[] = []
 export let SongLyricChoices: TransformedLyrics[] = []
+let manualProvider: string | undefined
 let lyricLoadGeneration = 0
 let lyricsDeferred = false
 let lyricsPending = false
 let latestDetailsReady: Promise<void> | void
 const IsLyricsRequired = () => lyricsRequired(GetBehaviorSettings(), SpotifyHistory?.location.pathname || '')
+const GetSelectedLyrics = () => SelectCompensatedLyrics(SongLyricChoices, GetRichSyncSettings(), manualProvider)
 export function SelectLyricsProvider(provider: string) {
-  const choice = SongLyricChoices.find(l=>l.Source?.Provider===provider);
-  if (!choice) return;
-  SongLyrics = choice;
+  if (!SongLyricChoices.some(l=>l.Source?.Provider===provider)) return;
+  manualProvider = provider;
+  SongLyrics = GetSelectedLyrics();
   SongLyricsError = undefined;
   SongLyricsLoadedSignal.Fire();
 }
 export function ReloadLyrics() { LoadSongLyrics(latestDetailsReady); }
+// Local files are allowed: LRCLIB caches them by URI.
+export function CanClearSongLyricsCache(): boolean {
+  return Song !== undefined && Song.Type !== "DJ" && typeof SpotifyPlayer.data?.item?.uri === "string";
+}
+export function ClearSongLyricsCache(): Promise<{ removed: number; failed: boolean }> {
+  if (!CanClearSongLyricsCache()) return Promise.resolve({ removed: 0, failed: true });
+  const song = Song, uri = SpotifyPlayer.data!.item!.uri as string, provider = manualProvider;
+  const canonical = SongDetails && !SongDetails.IsLocal ? (SongDetails.Raw as any).canonical_uri : undefined;
+  return ClearTrackLyricsCache(uri, canonical, () => {
+    if (Song !== song) return;
+    ReloadLyrics();
+    // LoadSongLyrics resets the pin synchronously. Selection falls back to
+    // automatic when this provider is no longer among the reloaded choices.
+    manualProvider = provider;
+  });
+}
 PlayerMaid.Give(OnProviderSettingsChanged(ReloadLyrics))
+PlayerMaid.Give(OnRichSyncSettingsChanged(() => {
+  // Re-select from prepared candidates; a presentation preference does not
+  // invalidate provider caches or restart the track's lookup.
+  const next = GetSelectedLyrics();
+  if (SongLyrics === next) return;
+  SongLyrics = next;
+  SongLyricsLoadedSignal.Fire();
+}))
 export let HaveSongLyricsLoaded: boolean = false
 const LoadSongLyrics = (detailsReady?: Promise<void> | void) => {
+	const cacheGeneration = TransformedLyricsStore.GetGeneration();
 	latestDetailsReady = detailsReady;
 	const generation = ++lyricLoadGeneration;
 	lyricsPending = false;
 	lyricsDeferred = false;
 	SongLyricChoices = [];
+	SongLyricsOutcomes = [];
+	manualProvider = undefined;
 	// Register at song-change time, before metadata IO can reorder the burst.
 	// Local/DJ transitions also cancel any older pending provider dispatch.
 	const dispatchReady = lyricRequestGate.change()
@@ -396,11 +433,15 @@ const LoadSongLyrics = (detailsReady?: Promise<void> | void) => {
 		.then(([ready]) => {
 			if (!ready || Song !== songAtUpdate || generation !== lyricLoadGeneration || PlayerMaid.IsDestroyed()) throw new Error("Track changed before lyric lookup");
 		})
-		.then(() => FetchLyricCandidates(trackAtUpdate, songAtUpdate.Duration,
+		.then(() => FetchLyricLookup(trackAtUpdate, songAtUpdate.Duration,
 			() => Song === songAtUpdate && generation === lyricLoadGeneration && !PlayerMaid.IsDestroyed(),
 			SongDetails && !SongDetails.IsLocal ? SongDetails.ISRC : "",
 			SongDetails && !SongDetails.IsLocal ? (SongDetails.Raw as any).canonical_uri : undefined))
-		.then(async candidates => {
+		.then(async lookup => {
+      if (Song !== songAtUpdate || generation !== lyricLoadGeneration) return;
+      SongLyricsOutcomes = lookup.Outcomes;
+      if (lookup.Error) throw new Error(lookup.Error);
+      const candidates = lookup.Candidates;
       const usable: TransformedLyrics[] = [];
       const preparationWarnings: string[] = [];
       // Convert independently: one malformed/unsupported source must not discard
@@ -409,37 +450,43 @@ const LoadSongLyrics = (detailsReady?: Promise<void> | void) => {
         if (Song !== songAtUpdate || generation !== lyricLoadGeneration) return;
         try {
           const key = lyrics.Source!.CacheKey;
-          const ephemeral = lyrics.Source!.Provider === 'Spicy';
-          const cached = ephemeral ? undefined : await TransformedLyricsStore.GetItem(key);
-          const transformed = cached ? {...cached,Source:lyrics.Source,Attribution:(lyrics as any).Attribution} : await TransformProviderLyrics(structuredClone(lyrics));
-          if (!cached && !ephemeral) await TransformedLyricsStore.SetItem(key,transformed);
+          const cached = TransformedLyricsStore.GetItem(key);
+          const transformed = cached ? {...cached,Source:lyrics.Source,Attribution:(lyrics as any).Attribution} : await TransformProviderLyrics(lyrics);
+          if (!cached) TransformedLyricsStore.SetItem(key,transformed,cacheGeneration);
           usable.push(transformed);
         } catch (error) {
+          if (Song !== songAtUpdate || generation !== lyricLoadGeneration) return;
           // Keep the fallback, but don't silently conceal a preparation failure.
           // This is local conversion (never the credential-bearing transport).
           const detail = error instanceof Error ? error.message.slice(0,160) : 'unknown error';
-          preparationWarnings.push(`${lyrics.Source!.Provider}: lyric preparation failed (${detail})`);
+          const reason = `lyric preparation failed (${detail})`;
+          preparationWarnings.push(`${lyrics.Source!.Provider}: ${reason}`);
+          const outcome = SongLyricsOutcomes.find(outcome => outcome.Provider === lyrics.Source!.Provider);
+          if (outcome) { outcome.State = 'failed'; outcome.Reason = reason; }
         }
       }
       if (Song !== songAtUpdate || generation !== lyricLoadGeneration) return;
-        if (candidates.length && !usable.length) throw new Error(`No provider returned renderable lyrics: ${preparationWarnings.join('; ')}`);
+      const enabled = SongLyricsOutcomes.filter(outcome => outcome.State !== 'disabled');
+      if (!usable.length && enabled.length && enabled.every(outcome => outcome.State === 'failed')) {
+        throw new Error(enabled.map(outcome => `${outcome.Provider}: ${outcome.Reason}`).join('; '));
+      }
       const summaries = usable.map(l=>({Provider:l.Source!.Provider,TrackId:l.Source!.TrackId,UniqueTimings:l.Source!.UniqueTimings,Type:l.Type}));
       for (const lyrics of usable) {
         lyrics.Source!.Candidates = summaries;
         lyrics.Source!.Warnings = [...lyrics.Source!.Warnings,...preparationWarnings];
       }
-      SongLyricChoices = usable;
-      return usable[0];
+      return usable;
     })
 		.then(
-			transformedLyrics => {
+			usable => {
 				// Make sure we still have the same song active
 				if (Song !== songAtUpdate || generation !== lyricLoadGeneration || PlayerMaid.IsDestroyed()) {
 					return
 				}
 
 				// Update our lyrics
-				SongLyrics = transformedLyrics, HaveSongLyricsLoaded = true
+				SongLyricChoices = usable ?? []
+				SongLyrics = GetSelectedLyrics(), HaveSongLyricsLoaded = true
 				lyricsPending = false
 				SongLyricsLoadedSignal.Fire()
 			}
@@ -450,15 +497,14 @@ const LoadSongLyrics = (detailsReady?: Promise<void> | void) => {
 			HaveSongLyricsLoaded = true;
 			lyricsPending = false;
 			SongLyricsLoadedSignal.Fire();
-			ShowNotification("Beautiful Lyrics: lyric provider unavailable. Open the lyrics page for details.", "warning", 5);
 		})
 	}
 }
 
 // Wait for Spotify to be ready
-OnSpotifyReady.then(
+export const PlayerReady = OnSpotifyReady.then(
 	() => {
-		PlayerMaid.Give(SpotifyHistory.listen(() => {
+		const UpdateLyricDemand = () => {
 			if (IsLyricsRequired()) {
 				if (lyricsDeferred) ReloadLyrics();
 			} else if (lyricsPending) {
@@ -468,7 +514,9 @@ OnSpotifyReady.then(
 				lyricsPending = false;
 				lyricsDeferred = true;
 			}
-		}));
+		};
+		PlayerMaid.Give(SpotifyHistory.listen(UpdateLyricDemand));
+		PlayerMaid.Give(OnBehaviorSettingsChanged(UpdateLyricDemand));
 		// Do not patch the shared RequestBuilder: other extensions own their requests.
 
 		// Handle song updates
@@ -644,11 +692,6 @@ OnSpotifyReady.then(
 					// Trigger an update and reflect our new state
 					IsPlaying = !isPaused
 					IsPlayingChangedSignal.Fire()
-
-					// If we pause then stop our automatic-sync since we are guaranteed to be synced on play
-					if (IsPlaying === false) {
-						PlayerMaid.Clean("AutomaticSync")
-					}
 				}
 			}
 			Update()
@@ -659,81 +702,43 @@ OnSpotifyReady.then(
 		// Handle timestamp updates
 		{
 			// Handle position syncing
-			type SyncedPostiion = ({ StartedSyncAt?: number; Position: number; })
-			let syncedPosition: (SyncedPostiion | undefined)
+			type SyncedPosition = ({ StartedSyncAt?: number; Position: number; })
+			let syncedPosition: (SyncedPosition | undefined)
 
-			const syncTimings = [0.05, 0.1, 0.15, 0.75]
-			let canSyncNonLocalTimestamp = (IsPlaying ? syncTimings.length : 0)
-			SongChangedSignal.Connect(() => canSyncNonLocalTimestamp = syncTimings.length)
-			IsPlayingChangedSignal.Connect(() => canSyncNonLocalTimestamp = (IsPlaying ? syncTimings.length : 0))
+			const ReadConnectPosition = (startedAt: number): SyncedPosition | undefined => {
+				const state = SpotifyPlatform.PlayerAPI._state
+				if (state && Number.isFinite(state.positionAsOfTimestamp)) {
+					if (!IsPlaying) {
+						return { Position: state.positionAsOfTimestamp }
+					} else if (Number.isFinite(state.timestamp) && state.timestamp > 0) {
+						return {
+							StartedSyncAt: startedAt,
+							Position: state.positionAsOfTimestamp + (Date.now() - state.timestamp)
+						}
+					}
+				}
+			}
 
-			const RequestPositionSync = () => {
+			const RequestPositionSync = async (): Promise<SyncedPosition | undefined> => {
 				const startedAt = performance.now()
-				const isLocallyPlaying = SpotifyPlatform.PlaybackAPI._isLocal
-				return (
-					/*
-						IsLocal determines whether or not we are playing on the current device
-						OR if we are playing on a different device (device switching).
+				if (SpotifyPlatform.PlaybackAPI._isLocal) {
+					const { position } = await (SpotifyPlatform.PlayerAPI._contextPlayer.getPositionState({}) as Promise<{position: bigint}>)
+					return { StartedSyncAt: startedAt, Position: Number(position) }
+				}
 
-						For local playback, we can use the Clients C++ Transport to get the current position.
-						Otherwise, we have to request for a timestamp resync to get the current position.
-					*/
-					isLocallyPlaying
-					? (
-						(SpotifyPlatform.PlayerAPI._contextPlayer.getPositionState({}) as Promise<{position: bigint}>)
-						.then(({ position }) => ({ StartedSyncAt: startedAt, Position: Number(position) }))
-					)
-					: (
-						(
-							(canSyncNonLocalTimestamp > 0) ? SpotifyPlatform.PlayerAPI._contextPlayer.resume({})
-							: Promise.resolve()
-						)
-						.then(
-							() => {
-								canSyncNonLocalTimestamp = Math.max(0, (canSyncNonLocalTimestamp - 1))
-								return (
-									IsPlaying ? {
-										StartedSyncAt: startedAt,
-										Position: (
-											SpotifyPlatform.PlayerAPI._state.positionAsOfTimestamp
-											+ (Date.now() - SpotifyPlatform.PlayerAPI._state.timestamp)
-										)
-									}
-									: { Position: SpotifyPlatform.PlayerAPI._state.positionAsOfTimestamp }
-								)
-							}
-						)
-					)
-				)
-				.then((position: SyncedPostiion) => syncedPosition = position )
-				.then(
-					() => PlayerMaid.Give(
-						Timeout(
-							(
-								isLocallyPlaying ? (1 / 30)
-								: (
-									(canSyncNonLocalTimestamp === 0) ? (1 / 30)
-									: syncTimings[syncTimings.length - canSyncNonLocalTimestamp]
-								)
-							), RequestPositionSync
-						),
-						"TimestampPositionSync"
-					)
-				)
+				// Connect updates this snapshot through its state stream. The local
+				// device flag is also false during handoff, so reading the clock
+				// here must never send a playback command.
+				return ReadConnectPosition(startedAt)
 			}
 
 			// Handle frame updating
-			let lastUpdatedAt = performance.now()
+			let lastUpdatedAt = 0
 			const Update = () => {
-				// Make sure we have an update
-				if (lastUpdatedAt === undefined) {
-					lastUpdatedAt = performance.now()
-					return PlayerMaid.Give(Defer(Update), "Timestep")
-				}
-
 				// Determine our frame variables
 				const updatedAt = performance.now()
 				const deltaTime = ((updatedAt - lastUpdatedAt) / 1000)
+				lastUpdatedAt = updatedAt
 
 				// Determine if we can update our timestamp at all
 				if (Song !== undefined) {
@@ -776,16 +781,61 @@ OnSpotifyReady.then(
 						TimeSteppedSignal.Fire(fireDeltaTime, ((fireDeltaTime === 0) || undefined))
 					}
 				}
-
-				// Update our monitor state
-				lastUpdatedAt = updatedAt
-
-				// Schedule us for another update
-				PlayerMaid.Give(Defer(Update), "Timestep")
 			}
-			
-			// Finally, sync our position THEN update
-			RequestPositionSync().then(Update)
+
+			// The playback service can outlive every view. Only live clock
+			// subscribers keep the frame loop or the position sampler running.
+			let mode: "Idle" | "Running" | "PausedWatch" = "Idle"
+			let generation = 0
+			UpdateClockMode = () => {
+				const next = timeSteppedSubscribers === 0 ? "Idle" : IsPlaying ? "Running" : "PausedWatch"
+				if (next === mode) return
+				const wasIdle = mode === "Idle"
+				mode = next
+				const currentGeneration = ++generation
+				PlayerMaid.Clean("Timestep")
+				PlayerMaid.Clean("TimestampPositionSync")
+				syncedPosition = undefined
+				if (next === "Idle") return
+
+				lastUpdatedAt = performance.now()
+				if (wasIdle && Song !== undefined) {
+					// Connect returns before the native position promise can settle.
+					// Seed synchronous readers (including a revealing renderer) now.
+					const position = SpotifyPlatform.PlaybackAPI._isLocal
+						? SpotifyPlayer.getProgress()
+						: ReadConnectPosition(lastUpdatedAt)?.Position
+					if (position !== undefined && Number.isFinite(position)) Timestamp = position / 1000
+				}
+
+				const ScheduleFrame = () => {
+					PlayerMaid.Give(Defer(() => {
+						Update()
+						// A listener may disconnect the last connection during Fire.
+						if (currentGeneration === generation) ScheduleFrame()
+					}), "Timestep")
+				}
+				const Sync = async () => {
+					// An in-flight native read cannot be cancelled. Drop its result
+					// when demand or playback mode changed while it was pending.
+					let position: SyncedPosition | undefined
+					try {
+						position = await RequestPositionSync()
+					} catch {
+						// A failed native read leaves interpolation running until the next sample.
+					}
+					if (currentGeneration !== generation) return
+					syncedPosition = position
+					if (next === "PausedWatch") Update()
+					if (currentGeneration === generation) {
+						PlayerMaid.Give(Timeout(next === "Running" ? 1 / 30 : 0.1, Sync), "TimestampPositionSync")
+					}
+				}
+				void Sync()
+				if (next === "Running") ScheduleFrame()
+			}
+			PlayerMaid.Give(IsPlayingChanged.Connect(UpdateClockMode))
+			UpdateClockMode()
 		}
 	}
 )

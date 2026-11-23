@@ -69,7 +69,9 @@
 	letter-spacing: 0em;
 	transition: color 0.1s, transform 0.1s ease-in-out, padding 0.1s ease-in-out;
 
-	font-family: var(--encore-body-font-stack, sans-serif) !important;
+	// Blank shared preference leaves the actual host/theme cascade in charge.
+	// Do not replace a theme's direct group font with an inherited !important rule.
+	font-family: inherit;
 
 	unicode-bidi: isolate;
 
@@ -77,7 +79,8 @@
 	margin-bottom: 1cqw;
 
 	will-change: transform;
-	contain: layout paint;
+	// Attached readings need room to paint above the group box.
+	contain: layout;
 }
 
 .VocalsGroup:is(button) {
@@ -159,9 +162,11 @@
 	--lyrics-size: clamp(var(--minimum-lyrics-size),
 			calc(1cqw * var(--vocal-lyrics-scale)),
 			var(--maximum-lyrics-size));
+	--jel-source-size: calc(var(--lyrics-size) * var(--jel-primary-ratio, 1));
 
 	will-change: transform, opacity;
-	contain: layout paint;
+	// Glyph motion and glow can extend beyond the vocal box.
+	contain: layout;
 }
 
 .Lyrics .Vocals {
@@ -185,8 +190,8 @@
 .Vocals.Lead {
 	opacity: var(--vocal-idle-opacity) !important;
 
-	font-size: var(--lyrics-size) !important;
-	font-weight: 700 !important;
+	font-size: var(--jel-source-size) !important;
+	font-weight: var(--jel-lead-weight, 700) !important;
 }
 
 .Vocals.Lead.Sung {
@@ -206,9 +211,9 @@
 .Vocals.Background {
 	opacity: var(--background-idle-opacity) !important;
 
-	--font-size: calc(var(--lyrics-size) * 0.75);
+	--font-size: calc(var(--jel-source-size) * var(--jel-backing-ratio, .75));
 	font-size: var(--font-size) !important;
-	font-weight: 500 !important;
+	font-weight: var(--jel-backing-weight, 500) !important;
 	margin-top: calc(var(--font-size) * -0.05) !important;
 }
 
@@ -313,7 +318,19 @@
 
 .Vocals.Lead .Line {
 	transition: background-color 0.3s cubic-bezier(0.61, 1, 0.88, 1);
-	transition: scale 0.1s cubic-bezier(0.37, 0, 0.63, 1);
+	transition: scale var(--jel-line-scale-duration, 0.1s) var(--jel-line-scale-easing, cubic-bezier(0.37, 0, 0.63, 1));
+}
+
+.Vocals[data-jel-line-easing="linear"] { --jel-line-scale-easing: linear; }
+.Vocals[data-jel-line-easing="ease-in"] { --jel-line-scale-easing: cubic-bezier(.333333, 0, .666667, .333333); }
+.Vocals[data-jel-line-easing="ease-out"] { --jel-line-scale-easing: cubic-bezier(.333333, .666667, .666667, 1); }
+.Vocals[data-jel-line-easing="ease-in-out"] { --jel-line-scale-easing: cubic-bezier(.333333, 0, .666667, 1); }
+.Vocals[data-jel-line-response="slow"] { --jel-line-scale-duration: .2s; }
+.Vocals[data-jel-line-response="fast"] { --jel-line-scale-duration: .05s; }
+.Vocals.Lead[data-jel-line-response="direct"] .Line {
+  --jel-line-scale-duration: 0s;
+  // Changing duration alone leaves a transition to the same target running.
+  transition-property: none;
 }
 
 .Vocals.Lead.Active .Line {
@@ -349,6 +366,76 @@
 	/* When Emphasis is applied we have Synced as well */
 	white-space: pre;
 }
+.Syllable.ShapingRun {
+  // Keep each safe shaping unit in one text context, without separate mark or
+  // letter gradient/transform boxes. Source timing still drives the whole run.
+  display: block;
+  white-space: pre;
+  flex-shrink: 0;
+  unicode-bidi: plaintext;
+}
+.Syllable.ExplicitSpacing:not(.Emphasis) {
+  // A mapped canonical owner may contain several dictionary tokens. Its ONE
+  // paint box can wrap; tokenizer boundaries must not create extra animators.
+  display: block;
+  // Original source
+  // runs inside a nowrap .Word must stay atomic, rather than shrinking into
+  // separate columns of Thai characters when the complete word is too wide.
+  white-space: pre-wrap;
+  max-width: 100%;
+  flex-shrink: 1;
+  overflow-wrap: anywhere;
+}
+.Syllable.ExplicitSpacing.Emphasis { flex-wrap: wrap; max-width: 100%; }
+// Wrap only oversized source owners. Safe shaping units remain one text
+// context; Chromium's Unicode line breaker preserves grapheme boundaries.
+.Vocals:not(.RubyReading) .Word { flex-wrap: wrap; max-width: 100%; justify-content: inherit; }
+.Syllable.FragmentedOwner {
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  max-width: 100%; min-width: 0; flex-shrink: 0;
+  > .SourcePaint {
+    // A single-row owner keeps the exact original paint box. Layout enables
+    // fragmentation only when this owner actually occupies multiple rows.
+    display: contents; white-space: inherit;
+    box-decoration-break: slice; -webkit-box-decoration-break: slice;
+  }
+  &.WrappedPainter {
+    display: block;
+    &.Synced { background: none !important; }
+    > .SourcePaint { display: inline; }
+  }
+}
+.Vocals:not(.RubyReading) .Syllable.Emphasis { flex-wrap: wrap; max-width: 100%; }
+.Lyrics.CustomFontFamily .VocalsGroup,
+.Lyrics.CustomFontFamily .VocalsGroup * { font-family: var(--jel-family), var(--encore-body-font-stack, sans-serif) !important; }
+.Lyrics .VocalsGroup { line-height: var(--jel-leading, 1.1818181818); }
+.Lyrics.CustomGroupGap .VocalsGroup:not(:has(.Interlude)) {
+  // em here must be the primary font, not the host button's inherited size.
+  --jel-gap-primary: calc(clamp(var(--minimum-lyrics-size), calc(1cqw * var(--vocal-lyrics-scale)), var(--maximum-lyrics-size)) * var(--jel-primary-ratio, 1));
+  margin-block: calc(var(--jel-gap-primary) * var(--jel-group-gap) / 2);
+}
+// The query-container/root padding stays untouched: only the outer group column
+// changes. Immediate-child scope avoids recursively shrinking ruby primaries.
+.Lyrics.HorizontalColumn .VocalsGroup {
+  margin-left: var(--jel-column-left, 0px);
+  margin-right: var(--jel-column-right, 0px);
+  width: var(--jel-column-width);
+  > .Vocals, > .VoiceBlock, > .RubyVocals { width: 95%; }
+  > .VoiceBlock > .Vocals, > .VoiceBlock > .RubyVocals { width: 100%; }
+}
+.Lyrics.HorizontalColumn:has(.AlignedOpposite) .VocalsGroup {
+  > .Vocals, > .VoiceBlock, > .RubyVocals { width: 75%; }
+}
+.JEL-FollowSpace { display: block; width: 1px; flex: none; pointer-events: none; overflow: hidden; }
+// A converted owner can be much wider than a dictionary token while retaining
+// one continuous paint box. Budget its existing spring scale envelope at the
+// wrap limit, rather than letting a full-width owner scale beyond the viewport.
+// Short owners retain their natural width; Scale Off uses the full available row.
+.Vocals:not([data-jel-scale="off"]) .Syllable.ExplicitSpacing { max-width: calc(100% / 1.1); }
+.NaturallyAlignedLeft .Syllable.ExplicitSpacing,
+.NaturallyAlignedRight .AlignedOpposite .Syllable.ExplicitSpacing { transform-origin: left center; }
+.NaturallyAlignedRight .Syllable.ExplicitSpacing,
+.NaturallyAlignedLeft .AlignedOpposite .Syllable.ExplicitSpacing { transform-origin: right center; }
 
 .Syllable.PartOfWord.StartOfWord {
 	transform-origin: right center;
@@ -362,6 +449,7 @@
 	content: "";
 	margin-right: 0.3ch;
 }
+.Syllable.ExplicitSpacing::after { content: none; }
 
 .Letter {
 	/* Allows each letter to be side-by-side */
@@ -369,6 +457,14 @@
 
 	will-change: text-shadow, background-image, transform;
 }
+
+// Converted views can add an entire second song of grapheme spans. Advertising
+// every idle/offscreen glyph for prepromotion amplified paint/compositor cost in
+// both software and GPU fixtures. Let the browser manage these converted glyphs;
+// their selected effects, spring values and timing remain unchanged. Original
+// source letters retain the established Classic hint policy above.
+.AnnotationText .Letter, .Syllable.ExplicitSpacing .Letter,
+.Syllable.ConvertedRun .Letter { will-change: auto; }
 
 /* Spotify */
 .main-nowPlayingView-lyricsContent {
@@ -414,4 +510,166 @@
 	syntax: "<length>";
 	initial-value: 0px;
 	inherits: true;
+}
+
+// Scoped capability overrides. The default Classic tuple keeps the original
+// rules above; disabled effects remove their actual visual contribution.
+.Vocals[data-jel-highlight="off"] {
+  transition: none;
+  &.Lead { opacity: var(--vocal-active-opacity) !important; }
+  &.Background { opacity: var(--background-active-opacity) !important; }
+  .Synced {
+    background-image: none;
+    background-color: transparent;
+    -webkit-text-fill-color: white;
+    color: white;
+  }
+  // Solid original glyphs need real blur: the legacy transparent-gradient
+  // shadow trick only works while highlight supplies the visible foreground.
+  &[data-jel-blur="on"] { filter: blur(var(--text-blur, 0px)); }
+}
+.Vocals[data-jel-highlight="off"][data-jel-glow="off"] .Synced { text-shadow: none; }
+.Vocals[data-jel-glow="off"].Active .Synced { text-shadow: none; }
+.Vocals[data-jel-blur="off"] { --text-blur: 0px; }
+.Vocals[data-jel-scale="off"]:is(.Lead, .Background) .Line { scale: none; transition: none; }
+.Vocals[data-jel-scale="off"][data-jel-verticalMotion="off"][data-jel-glow="off"] {
+  will-change: auto;
+  .Lyric, .Letter { will-change: auto; }
+}
+.Interlude.StaticCue, .Interlude.StaticCue .InterludeDot {
+  transform: none;
+  scale: none;
+  box-shadow: none;
+  will-change: auto;
+}
+
+.LyricsScrollContainer.UserScrolling .Vocals[data-jel-highlight="off"]:not(.Active) { filter: none; }
+
+// Universal cue candidates keep stable slots, but disabled slots occupy no space.
+.VocalsGroup[hidden] { display: none; }
+// Context filtering preserves mounted geometry and scroll extents. Cue `hidden`
+// remains a separate eligibility mechanism; never reuse it for source context.
+.Lyrics .VocalsGroup.ContextExcluded { visibility: hidden; pointer-events: none; }
+
+// A voice block owns source + optional reading rows. It deliberately has no
+// opacity/filter/transform: the two rows have independent effect lifetimes.
+.VoiceBlock { display: flex; flex-direction: column; width: 95cqw; }
+.Lyrics:has(.AlignedOpposite) .VoiceBlock { width: 75cqw; }
+.Lyrics .VoiceBlock > .Vocals, .Lyrics .VoiceBlock > .RubyVocals { width: 100%; }
+.RubyVocals {
+  --lyrics-size: clamp(var(--minimum-lyrics-size), calc(1cqw * var(--vocal-lyrics-scale)), var(--maximum-lyrics-size));
+  position: relative; display: block; width: 95cqw;
+  font-size: calc(var(--lyrics-size) * var(--jel-primary-ratio, 1)); font-weight: var(--jel-lead-weight, 700);
+  padding: 0;
+  &.Background { font-size: calc(var(--lyrics-size) * var(--jel-primary-ratio, 1) * var(--jel-backing-ratio, .75)); font-weight: var(--jel-backing-weight, 500); }
+}
+.RubyVocals.RubyNoReadings { padding-block: 0 !important; }
+.Lyrics:has(.AlignedOpposite) .RubyVocals { width: 75cqw; }
+// Canonical source paint boxes remain intact. Layout adds only actual fitted
+// reading clearance: margins on annotated Word rows and exclusions only before
+// annotated visual Line rows. Unannotated rows keep the original line-height.
+.Lyrics .RubyVocals > .RubyPrimary { width: 100%; }
+.Lyrics .RubyVocals:not(.RubyNoReadings) > .RubyPrimary { align-items: baseline; }
+.RubyAnnotation { position: absolute; inset: 0 auto auto 0; display: block; width: max-content; }
+.RubyAnnotation[hidden] { display: none !important; }
+.RubyPrimary > .RubyLineLayout { display: block; }
+.RubyLineSpacer { float: left; width: 100%; shape-margin: 0; pointer-events: none; }
+.RubyLineSpacer[hidden] { display: none !important; }
+.Lyrics .AnnotationText.Vocals {
+  letter-spacing: var(--annotation-spacing, 0em);
+  font-weight: 500 !important;
+}
+.Lyrics .SecondaryText.Vocals {
+  font-size: calc(var(--lyrics-size) * var(--jel-primary-ratio, 1) * var(--annotation-secondary-size, .6)) !important;
+  margin-block-start: var(--annotation-gap, .15em) !important;
+  &.Background { font-size: calc(var(--lyrics-size) * var(--jel-primary-ratio, 1) * var(--jel-backing-ratio, .75) * var(--annotation-secondary-size, .6)) !important; }
+}
+.Lyrics .RubyVocals .RubyReading.Vocals {
+  font-size: calc(1em * var(--annotation-ruby-size, .5) * var(--ruby-fit, 1)) !important;
+  display: block; width: max-content; line-height: 1.1; white-space: pre;
+  margin: 0 !important; contain: layout;
+  .Line, .Static { display: inline; white-space: pre; }
+}
+[data-annotation-align="start"] > .SecondaryText { justify-content: flex-start !important; text-align: start; }
+[data-annotation-align="center"] > .SecondaryText { justify-content: center !important; text-align: center; }
+[data-annotation-align="end"] > .SecondaryText { justify-content: flex-end !important; text-align: end; }
+// Spotify's global border-box reset otherwise subtracts animated span padding
+// from the measured glyph width and can split the native backing fragment た).
+// Isolate this fix to annotated fragments; Original-only Classic DOM/CSS stays.
+.Lyrics .RubyReading .Syllable.ExplicitSpacing {
+  box-sizing: content-box; white-space: pre; overflow-wrap: normal;
+  max-width: none; flex-shrink: 0;
+}
+.Lyrics .RubyVocals .RubyReading { writing-mode: horizontal-tb; }
+.Lyrics .SecondaryText.Vocals { margin-block-start: 0 !important; margin-block-end: var(--annotation-gap, .15em) !important; }
+.Lyrics .SecondaryText.Vocals { line-height: 1.1818181818; }
+
+// Reading opacity scales this root's OWN effective highlight/voice policy.
+// Neutral row/ruby owners never multiply primary alpha into the reading. Keep
+// this annotation-only selector stronger than the legacy group-hover opacity
+// rule, so hover cannot turn a configured .3 (or zero) into full opacity.
+.Lyrics .VocalsGroup .AnnotationText.Vocals:is(.Lead, .Background) {
+  opacity: calc(var(--annotation-opacity, .8) * var(--annotation-state-opacity)) !important;
+}
+.Lyrics .AnnotationText.Vocals {
+  --annotation-state-opacity: var(--vocal-idle-opacity);
+  &.Background { --annotation-state-opacity: var(--background-idle-opacity); }
+  &.Sung {
+    --annotation-state-opacity: var(--vocal-sung-opacity);
+    &.Background { --annotation-state-opacity: var(--background-sung-opacity); }
+  }
+  &.Active, &[data-jel-highlight="off"] {
+    --annotation-state-opacity: var(--vocal-active-opacity);
+    &.Background { --annotation-state-opacity: var(--background-active-opacity); }
+  }
+}
+.Lyrics .VocalsGroup:is(button):hover .AnnotationText.Vocals:not([data-jel-highlight="off"]) {
+  --annotation-state-opacity: var(--vocal-active-opacity);
+  &.Background { --annotation-state-opacity: var(--background-active-opacity); }
+}
+
+// A completed vocal keeps its active contrast during a compensated gap while
+// remaining Sung for timing, movement, glow, following and effect scheduling.
+.Lyrics .RichSyncHold .Vocals.Sung {
+  --text-blur: 0px !important;
+  &.Lead:not(.AnnotationText) { opacity: var(--vocal-active-opacity) !important; }
+  &.Background:not(.AnnotationText) { opacity: var(--background-active-opacity) !important; }
+  &.AnnotationText.Lead { --annotation-state-opacity: var(--vocal-active-opacity); }
+  &.AnnotationText.Background { --annotation-state-opacity: var(--background-active-opacity); }
+}
+
+// Our cached source anchor owns reflow preservation; native browser anchoring
+// would otherwise apply a second correction before the owned layout batch.
+.LyricsScrollContainer .simplebar-content-wrapper { overflow-anchor: none; }
+
+// Excluded source rows retain their real layout and canonical timing nodes, but
+// paint at a deterministic rest state. Scheduler eligibility remains separate.
+.Lyrics .VocalsGroup.ContextExcluded.ContextMuted {
+  visibility: visible; pointer-events: auto;
+  opacity: var(--jel-context-opacity);
+  filter: var(--jel-context-filter, none) !important;
+  transform: none !important; will-change: auto; transition: none;
+  &:is(:hover, :focus-within) { opacity: var(--jel-context-hover-opacity); }
+  * { will-change: auto !important; transition: none !important; animation: none !important; }
+  .Vocals { filter: none !important; transform: none !important; scale: none !important; }
+  .Vocals.Lead:not(.AnnotationText) { opacity: 1 !important; }
+  .Vocals.Background:not(.AnnotationText) { opacity: var(--background-active-opacity) !important; }
+  // The reading keeps its OWN configured alpha (including zero), then the group
+  // opacity applies once to source and reading together. Neutral ruby owners
+  // must not multiply source opacity into the reading a second time.
+  .AnnotationText.Vocals {
+    --annotation-state-opacity: var(--vocal-active-opacity) !important;
+    &.Background { --annotation-state-opacity: var(--background-active-opacity) !important; }
+  }
+  :is(.Line, .Syllable, .Letter, .Synced) {
+    transform: none !important; scale: none !important; translate: none !important;
+    text-shadow: none !important;
+  }
+  // Leave SourcePaint display/fragmentation untouched: it still owns the same
+  // glyphs and wrapping; only the progressive foreground is replaced.
+  :is(.Synced, .SourcePaint) {
+    background-image: none !important; background-color: transparent !important;
+    -webkit-text-fill-color: white !important; color: white !important;
+    text-shadow: none !important;
+  }
 }

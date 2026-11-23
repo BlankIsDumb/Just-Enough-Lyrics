@@ -1,3 +1,4 @@
+@use "../../Stylings/LyricColumns" as columns;
 // External Support
 body:has(.BeautifulLyricsPage) {
 	.main-topBar-background {
@@ -7,20 +8,6 @@ body:has(.BeautifulLyricsPage) {
 
 // Shared Styles
 .ViewControls {
-	#Romanize {
-		svg.Enable {
-			height: calc(var(--ViewControlSize) * 0.475);
-			width: auto;
-			aspect-ratio: 1;
-		}
-
-		svg.Disable {
-			height: calc(var(--ViewControlSize) * 0.4);
-			width: auto;
-			aspect-ratio: 1;
-		}
-	}
-
 	#Close svg {
 		height: calc(var(--ViewControlSize) * 0.4);
 		width: auto;
@@ -119,8 +106,7 @@ body:has(.BeautifulLyricsPage) {
 	}
 
 	.Content {
-		--LyricsPaddingLeft: 17.5cqw;
-		--LyricsPaddingRight: 15cqw;
+		@include columns.contained-column;
 
 		.Lyrics {
 			margin-top: 25cqh;
@@ -160,6 +146,20 @@ body:has(.BeautifulLyricsPage) {
 }
 
 // Fullscreen Page
+.BeautifulLyricsPage .NoLyrics:has(.ProviderFailures) {
+	flex-direction: column;
+	gap: 0.75em;
+	.ProviderFailures { font-size: 0.65em; opacity: 0.65; }
+}
+.BeautifulLyricsPage.Fullscreen .Content > .PartialProviderFailure {
+	position: absolute;
+	left: 50%;
+	bottom: 5%;
+	transform: translateX(-50%);
+	text-align: center;
+	max-width: 90%;
+	display: flex;
+}
 body:has(.BeautifulLyricsPage.Fullscreen) {
 	overflow: hidden !important;
 }
@@ -172,10 +172,7 @@ body:has(.BeautifulLyricsPage.Fullscreen) {
 		*/
 
 		// Play-Panel
-		--PlayPanelWidth: calc(min(30cqw, 50cqh) * 1.1);
-		--PlayPanelRightSpace: calc(var(--PlayPanelWidth) / 4);
-
-		--PlayPanelAppliedLeftSpace: calc(50cqw - var(--PlayPanelWidth) - var(--PlayPanelRightSpace));
+		@include columns.fullscreen-panel;
 		&.NoLyrics {
 			--PlayPanelAppliedLeftSpace: calc(50cqw - (var(--PlayPanelWidth) * 0.5));
 
@@ -584,7 +581,7 @@ body:has(.BeautifulLyricsPage.Fullscreen) {
 									position: absolute;
 								}
 
-								.Cover:has(.Added.Active) img {
+								.Cover.HasAddedTrack img {
 									filter: brightness(0.65);
 								}
 								.Cover img {
@@ -756,7 +753,7 @@ body:has(.BeautifulLyricsPage.Fullscreen) {
 
 							z-index: 2;
 						}
-						&:has(.Loading.Full), &:has(.Loading.Outline) {
+						&.HeartLoading {
 							.Filled {
 								visibility: hidden;
 							}
@@ -793,7 +790,7 @@ body:has(.BeautifulLyricsPage.Fullscreen) {
 							opacity: var(--Opacity);
 						}
 	
-						.Filled.Active, .Filled:has(.Animating), .Filled.Animating,
+						.Filled.Active, .Filled.PiecesAnimating, .Filled.Animating,
 						.Outline.Animating, .Outline.Active {
 							display: unset;
 						}
@@ -1251,8 +1248,7 @@ body:has(.BeautifulLyricsPage.Fullscreen) {
 		}
 
 		// Lyrics
-		--LyricsPaddingLeft: calc(50cqw - (var(--PlayPanelRightSpace) * 0.3));
-		--LyricsPaddingRight: calc(var(--PlayPanelAppliedLeftSpace) * 0.25);
+		@include columns.fullscreen-column;
 
 		.LoadingLyrics {
 			width: calc(100cqw - var(--LyricsPaddingLeft) - var(--LyricsPaddingRight));
@@ -1287,51 +1283,6 @@ body:has(.BeautifulLyricsPage.Fullscreen) {
 
 		.main-view-container__scroll-node-child {
 			pointer-events: none;
-		}
-	}
-
-	&:has(.BeautifulLyricsPage.Contained) {
-		.ViewControls {
-			display: flex;
-			width: 100cqw;
-			height: 5cqh;
-
-			justify-content: center;
-			gap: 8px;
-
-			position: absolute;
-			bottom: 24px;
-
-			opacity: 0;
-			transition: opacity .2s;
-
-			z-index: 101;
-
-			container-type: size;
-
-			--ViewControlSize: 100cqh;
-
-			button {
-				cursor: pointer;
-			}
-
-			#Cinema svg {
-				height: calc(var(--ViewControlSize) * 0.45);
-				width: auto;
-				aspect-ratio: 1;
-			}
-		}
-
-		&:hover {
-			.ViewControls {
-				opacity: 1 !important;
-			}
-		}
-
-		&:hover {
-			.ViewControls {
-				opacity: 0.3;
-			}
 		}
 	}
 }

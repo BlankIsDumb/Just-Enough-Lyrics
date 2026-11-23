@@ -47,8 +47,9 @@ import Slider from "../../Components/Slider.ts"
 import Button from "../../Components/Button.ts"
 
 // Our Modules
-import { CreateLyricsRenderer, SetupRomanizationButton } from "./Shared.ts"
-import { CreateElement, GetCoverArtForSong, ApplyDynamicBackground } from "../Shared.ts"
+import { CreateLyricsRenderer } from "./Shared.ts"
+import { CreateElement, GetCoverArtForSong } from "../Shared.ts"
+import BackgroundController from "../../Modules/Background/BackgroundController.ts"
 import LyricViewIcons from "../Icons.ts"
 import Icons from "./Icons.ts"
 import { RunAnimation } from "./Animator.ts"
@@ -93,7 +94,7 @@ const FolderPathBranchTemplate = `
 	</div>
 `
 const Container = `
-	<div class="BeautifulLyricsPage Fullscreen">
+	<div class="BeautifulLyricsPage BeautifulLyricsBackground Fullscreen">
 		<div class="Content">
 			<div class="PlayPanelMouseArea"></div>
 			<div class="PlayPanel">
@@ -111,7 +112,6 @@ const Container = `
 					</div>
 					<div class="ViewControls">
 						<button id="AddToPlaylist" class="ViewControl">${Icons.AddToPlaylist}</button>
-						<button id="Romanize" class="ViewControl"></button>
 						<button id="SmallerView" class="ViewControl"></button>
 						<button id="Fullscreen" class="ViewControl">${LyricViewIcons.FullscreenOpen}</button>
 						<button id="Close" class="ViewControl">${Icons.CloseView}</button>
@@ -215,11 +215,12 @@ export default class PageView implements Giveable {
 		const container = this.Maid.Give(CreateElement<HTMLDivElement>(Container))
 
 		// Apply our dynamic background
-		ApplyDynamicBackground(container, this.Maid)
+		this.Maid.Give(new BackgroundController(container, {view:"FullLyrics", surface:"Fullscreen"}))
 
 		// Handle lyric-rendering changes
 		const content = container.querySelector<HTMLDivElement>(".Content")!
-		const UpdateLyricsRenderer = CreateLyricsRenderer(content, this.Maid)
+		CreateLyricsRenderer(content, this.Maid, undefined, {surface:"Fullscreen", reservation:container.querySelector<HTMLElement>(".PlayPanelMouseArea")!})
+		SetupProviderControls(content, this.Maid)
 
 		// Handle our play-panel
 		{
@@ -233,7 +234,6 @@ export default class PageView implements Giveable {
 			const coverArt = mediaSpace.querySelector<HTMLImageElement>(".CoverArt")!
 			const addToPlaylistCover = mediaSpace.querySelector<HTMLDivElement>(".AddToPlaylistCover")!
 			const viewControls = mediaSpace.querySelector<HTMLDivElement>(".ViewControls")!
-		SetupProviderControls(viewControls, this.Maid)
 			const likeStateContainer = mediaSpace.querySelector<HTMLDivElement>(".LikeState .Hitbox")!
 			const playbackControls = mediaSpace.querySelector<HTMLDivElement>(".PlaybackControls")!
 
@@ -483,6 +483,7 @@ export default class PageView implements Giveable {
 
 												// Update our base class (allows us to be visible always or not)
 												addedStatus.classList.toggle("Active", alreadyAdded)
+												playlistCoverContainer.classList.toggle("HasAddedTrack", alreadyAdded)
 
 												/*
 													On the initial call, we already have details requested.
@@ -945,7 +946,6 @@ export default class PageView implements Giveable {
 			{
 				// Grab our controls
 				const addToPlaylistButton = viewControls.querySelector<HTMLButtonElement>("#AddToPlaylist")!
-				const romanizeButton = viewControls.querySelector<HTMLButtonElement>("#Romanize")!
 				const fullscreenButton = viewControls.querySelector<HTMLButtonElement>("#Fullscreen")!
 				const smallViewButton = viewControls.querySelector<HTMLButtonElement>("#SmallerView")!
 				const closeButton = viewControls.querySelector<HTMLButtonElement>("#Close")!
@@ -1144,9 +1144,6 @@ export default class PageView implements Giveable {
 					// Update  immediately
 					Update()
 				}*/
-
-				// Setup our romanization button
-				SetupRomanizationButton(romanizeButton, UpdateLyricsRenderer, this.Maid)
 			}
 
 			// Handle our like state
@@ -1181,10 +1178,12 @@ export default class PageView implements Giveable {
 					},
 					LeftPiece: {
 						Element: leftHeartPiece,
+						AnimationGroup: filledHeart,
 						PropertyValues: { ...TargetPropertyValues.LeftPiece }
 					},
 					RightPiece: {
 						Element: rightHeartPiece,
+						AnimationGroup: filledHeart,
 						PropertyValues: { ...TargetPropertyValues.RightPiece }
 					},
 				}
@@ -1237,6 +1236,7 @@ export default class PageView implements Giveable {
 					this.Maid.Clean("LikeStateLoading")
 					loading.classList.toggle("Full", false)
 					loading.classList.toggle("Outline", false)
+					likeStateContainer.classList.remove("HeartLoading")
 
 					// Update our last states (used for certain task conditions)
 					if (lastAnimationStates.length === 2) {
@@ -1262,7 +1262,10 @@ export default class PageView implements Giveable {
 							Maid: this.Maid,
 							LastAnimationStates: lastAnimationStates,
 							LikeStateUpdateShimmerAppearsAfter,
-							Loading: loading
+							ShowLoading: (shape: "Full" | "Outline") => {
+								loading.classList.add(shape)
+								likeStateContainer.classList.add("HeartLoading")
+							}
 						},
 
 						// We want to update to the correct state after our switch animation finishes
@@ -1443,7 +1446,23 @@ export default class PageView implements Giveable {
 			}
 
 			// Handle our timeline
-			const timelineSlider = this.Maid.Give(new Slider(timelineBar, undefined, 1))
+			let timestampText: Text | undefined
+			let lastTimestampLabel: string | undefined
+			const WriteTimestampLabel = (label: string, force = false) => {
+				if (!force && label === lastTimestampLabel) return
+				if (!timestampText) {
+					const child = timelineTimestamp.firstChild
+					timestampText = child instanceof Text ? child : timelineTimestamp.appendChild(document.createTextNode(""))
+				}
+				timestampText.data = label
+				lastTimestampLabel = label
+			}
+			const RewriteTimestampLabel = () => {
+				if (Song && Song.Type !== "DJ" && lastTimestampLabel !== undefined) WriteTimestampLabel(lastTimestampLabel, true)
+			}
+			const timelineSlider = this.Maid.Give(new Slider(timelineBar, undefined, 1, 0, {
+				pixelThreshold: true, onResize: RewriteTimestampLabel
+			}))
 			{
 				// Handle hiding our timeline when we're in DJ mode
 				const CheckForDJ = () => timelineBar.style.display = (Song?.Type === "DJ" ? "none" : "")
@@ -1453,13 +1472,13 @@ export default class PageView implements Giveable {
 				// Handle updating our slider timestamp to its active position
 				timelineSlider.ProgressChanged.Connect(
 					(progress, changedByUser) => {
-						if (changedByUser && (Song!.Type !== "DJ")) {
+						if (changedByUser && Song && (Song.Type !== "DJ")) {
 							const minutes = Math.floor(progress / 60)
 							const seconds = Math.floor(progress % 60)
-							timelineTimestamp.textContent = `${
-								(Song!.Duration >= 600) ? minutes.toString().padStart(2, "0")
+							WriteTimestampLabel(`${
+								(Song.Duration >= 600) ? minutes.toString().padStart(2, "0")
 								: minutes
-							}:${seconds.toString().padStart(2, "0")}`
+							}:${seconds.toString().padStart(2, "0")}`)
 						}
 					}
 				)
@@ -1469,6 +1488,7 @@ export default class PageView implements Giveable {
 				let seekApprovedDeltaDirection: (number | undefined) // Helps us determine if we're at a good seek-point
 				timelineSlider.IsActiveChanged.Connect(
 					(isActive, _, seekToTimestamp) => {
+						if (!isActive) RewriteTimestampLabel()
 						if ((isActive === false) && (seekToTimestamp !== undefined)) {
 							newSeekTimestamp = seekToTimestamp
 							seekApprovedDeltaDirection = ((Timestamp < seekToTimestamp) ? 1 : -1)
@@ -1488,14 +1508,15 @@ export default class PageView implements Giveable {
 						newSeekTimestamp = undefined
 						seekApprovedDeltaDirection = undefined
 
-						// Update our timeline immediately
-						timelineSlider.SetProgress(Timestamp, Song.Duration)
-	
 						// Update our duration time-label
 						timelineLength.textContent = GetDurationString()
 	
 						// Update our time-labels
-						const UpdateTimestampLabel = () => {
+						let previousTimestamp: number
+						const UpdateTimestampLabel = (deltaTime: number, skipped?: true) => {
+							// Running position corrections keep their frame delta. A
+							// jump differs from the clock's normal Timestamp + delta.
+							let force = skipped || Timestamp !== previousTimestamp + deltaTime
 							// FIRST, check if there is a seek point we need to be at/near (prevents flickering)
 							if (newSeekTimestamp !== undefined) {
 								const timestampDelta = (Timestamp - newSeekTimestamp)
@@ -1505,6 +1526,7 @@ export default class PageView implements Giveable {
 								) {
 									newSeekTimestamp = undefined
 									seekApprovedDeltaDirection = undefined
+									force = true
 								} else {
 									return
 								}
@@ -1512,12 +1534,16 @@ export default class PageView implements Giveable {
 
 							// Don't bother updating to our timestamp IF we're actively using the slider
 							if (timelineSlider.IsActive() === false) {
-								timelineTimestamp.textContent = GetTimestampString()
-								timelineSlider.SetProgress(Timestamp)
+								WriteTimestampLabel(GetTimestampString(), force)
+								timelineSlider.SetProgress(Timestamp, undefined, force)
+								previousTimestamp = Timestamp
 							}
 						}
-						UpdateTimestampLabel()
+						// The first connection can synchronously seed Timestamp.
 						this.Maid.Give(TimeStepped.Connect(UpdateTimestampLabel), "TimelineUpdater")
+						timelineSlider.SetProgress(Timestamp, Song.Duration)
+						WriteTimestampLabel(GetTimestampString(), true)
+						previousTimestamp = Timestamp
 					}
 				}
 				UpdateTimelineToSong()

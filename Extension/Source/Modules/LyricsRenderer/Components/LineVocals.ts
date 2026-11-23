@@ -1,10 +1,11 @@
+import { ClassicRendering, type RenderingProfile } from "../../../RenderingSettings.ts"
+import { ApplyLineAnimationAttributes, ClearDisabledEffects, EffectCurve, EffectProperty, ReconcileEffectSpring, type VocalRenderOptions } from "../RenderEffects.ts"
+import { RunProgress, VisualProgress, type DisplayRun } from "../../TextLayout.ts"
+import { timingProgress } from "@Spices/Spicetify/Services/Player/LyricTiming.mjs"
 // Packages
 import { Maid, Giveable } from "@Universal/Modules/Maid.ts"
 import { Signal } from "@Universal/Modules/Signal.ts"
 import Spring from "@Universal/Modules/LegacySpring.ts"
-
-// Modules
-import { GetSpline, Clamp } from "../SharedMethods.ts"
 
 // Imported Types
 import { SyncedVocals, LyricState } from "../Types.d.ts"
@@ -29,10 +30,8 @@ const GlowRange = [
 		Value: 0
 	} // Rest
 ]
-const GlowSpline = GetSpline(GlowRange)
-
-const GlowDamping = 0.5
-const GlowFrequency = 1
+const GlowCurve = EffectCurve(GlowRange)
+const GlowSpringParameters = [0.5, 1] as const
 
 // Class
 export default class LineVocals implements SyncedVocals, Giveable {
@@ -45,7 +44,12 @@ export default class LineVocals implements SyncedVocals, Giveable {
 	private readonly Duration: number
 
 	private readonly Span: HTMLSpanElement;
-	private readonly GlowSpring: Spring;
+	private GlowSpring?: Spring;
+    private DirectProgress = 0;
+    private Profile: RenderingProfile;
+    private Options: VocalRenderOptions;
+    private Projection?: DisplayRun;
+    private Reconciling = false;
 
 	private State: LyricState = "Idle"
 	private IsSleeping: boolean = true
@@ -60,19 +64,23 @@ export default class LineVocals implements SyncedVocals, Giveable {
 	// Constructor
 	public constructor(
 		lineContainer: HTMLElement, lineMetadata: LineVocal,
-		isRomanized: boolean
+		isRomanized: boolean, options: VocalRenderOptions = {}, projection?: DisplayRun
 	) {
 		// First create our container
-		const container = this.Maid.Give(document.createElement('div'))
+		this.Options = options
+        this.Profile = { ...(options.profile || ClassicRendering) }
+        this.Projection = projection
+        const container = options.root || this.Maid.Give(document.createElement('div'))
 		container.classList.add('Vocals')
-		container.classList.add('Lead')
+		if (!options.root) container.classList.add('Lead')
 		this.Container = container
 
 		// Handle our request time-skip signal
-		container.addEventListener(
-			'click',
-			() => this.RequestedTimeSkipSignal.Fire()
-		)
+        if (!options.root) {
+            const click = () => this.RequestedTimeSkipSignal.Fire()
+            container.addEventListener('click', click)
+            this.Maid.Give(() => container.removeEventListener('click', click))
+        }
 
 		// Define our start/end times
 		this.StartTime = lineMetadata.StartTime
@@ -88,19 +96,22 @@ export default class LineVocals implements SyncedVocals, Giveable {
 
 		// Now create our live-text element
 		this.Span = syllableSpan
-		this.GlowSpring = new Spring(0, GlowDamping, GlowFrequency)
+		this.GlowSpring = ReconcileEffectSpring(undefined, this.Profile.glow, GlowSpringParameters, this.Profile.animationResponse, options.counters)
+		ApplyLineAnimationAttributes(this.Container, this.Profile)
 
 		// Now set our state
 		this.SetToGeneralState(false)
 
 		// Finally, add our vocals to our line
-		lineContainer.appendChild(container)
+		// A controller owns a supplied root, its parenting and click lifetime.
+		if (!options.root) lineContainer.appendChild(container)
 	}
 
 	// Private Methods
 	private UpdateLiveTextState = (timeScale: number, forceTo?: true) => {
 		// Grab our values
-		const glowAlpha = GlowSpline.at(timeScale)
+		if (!this.GlowSpring) return
+		const glowAlpha = GlowCurve(timeScale, this.Profile.animationEasing)
 
 		// Apply them
 		if (forceTo) {
@@ -111,26 +122,19 @@ export default class LineVocals implements SyncedVocals, Giveable {
 	}
 
 	private UpdateLiveTextVisuals = (timeScale: number, deltaTime: number): boolean => {
-		// Update our springs
-		const glowAlpha = this.GlowSpring.Update(deltaTime)
-
-		// Now update our objects
-		this.Span.style.setProperty(
-			"--text-shadow-blur-radius",
-			`${4 + (8 * glowAlpha)}px`
-		)
-		this.Span.style.setProperty(
-			"--text-shadow-opacity",
-			`${glowAlpha * 50}%`
-		)
-		this.Span.style.setProperty(
-			"--gradient-progress",
-			`${0 + (120 * timeScale)}%`
-		)
-
-		// Determine if we are finally asleep or not
-		return this.GlowSpring.IsSleeping()
-	}
+        if (this.Profile.glow) {
+            if (this.GlowSpring && this.Options.counters) this.Options.counters.springUpdates++
+            if (!this.GlowSpring) this.DirectProgress = timeScale
+            const glowAlpha = this.GlowSpring?.Update(deltaTime) ?? GlowCurve(timeScale, this.Profile.animationEasing)
+            EffectProperty(this.Span, "--text-shadow-blur-radius", `${4 + 8 * glowAlpha}px`, this.Options.counters)
+            EffectProperty(this.Span, "--text-shadow-opacity", `${glowAlpha * 50}%`, this.Options.counters)
+        }
+        if (this.Profile.highlight !== "off") {
+            const progress = this.Profile.highlight === "segment" ? (this.State === "Idle" ? 0 : 1) : timeScale
+            EffectProperty(this.Span, "--gradient-progress", `${120 * progress}%`, this.Options.counters)
+        }
+        return !this.GlowSpring || this.GlowSpring.IsSleeping()
+    }
 
 	private EvaluateClassState() {
 		const removeClasses = ["Active", "Sung"]
@@ -169,7 +173,7 @@ export default class LineVocals implements SyncedVocals, Giveable {
 	public Animate(songTimestamp: number, deltaTime: number, isImmediate?: true) {
 		// Determine our relative time elements
 		const relativeTime = (songTimestamp - this.StartTime)
-		const timeScale = Clamp((relativeTime / this.Duration), 0, 1)
+		const timeScale = this.Projection ? VisualProgress(RunProgress(songTimestamp, this.Projection.Intervals, this.Projection.TimingDuration), this.Projection.VisualRange) : timingProgress(relativeTime, 0, this.Duration)
 
 		// Determine if we should update our visual-states
 		const pastStart = (relativeTime >= 0), beforeEnd = (relativeTime <= this.Duration)
@@ -180,7 +184,7 @@ export default class LineVocals implements SyncedVocals, Giveable {
 					: "Idle"
 		)
 		const stateChanged = (stateNow != this.State)
-		const shouldUpdateVisualState = (stateChanged || isActive || isImmediate)
+		const shouldUpdateVisualState = (stateChanged || isActive || isImmediate || this.Reconciling)
 
 		// Update our state
 		if (stateChanged) {
@@ -221,8 +225,29 @@ export default class LineVocals implements SyncedVocals, Giveable {
 		}
 	}
 
+    public SetText(text: string, projection?: DisplayRun) { this.Span.innerText = text; this.Projection = projection }
+    public SetRendering(profile: RenderingProfile, _time?: number) {
+        const seed = this.Profile.animationResponse === "direct" && profile.glow && profile.animationResponse !== "direct"
+            ? GlowCurve(this.DirectProgress, this.Profile.animationEasing) : 0
+        this.Profile = { ...profile }
+        this.GlowSpring = ReconcileEffectSpring(this.GlowSpring, profile.glow, GlowSpringParameters, profile.animationResponse, this.Options.counters, seed)
+        ApplyLineAnimationAttributes(this.Container, profile)
+        ClearDisabledEffects(this.Span, profile, this.Options.counters)
+    }
+    public RequiresContinuous() { return this.Profile.highlight === "classic" || this.Profile.highlight === "progressive" || this.Profile.glow }
+    public Reconcile(time: number) {
+        this.Reconciling = true
+        try { this.Animate(time, 0) } finally { this.Reconciling = false }
+    }
+
+
 	public ForceState(state: boolean) {
 		this.SetToGeneralState(state)
+	}
+
+	// Scheduler retains this component until its actual Classic springs settle.
+	public NeedsFrame(): boolean {
+		return !this.IsSleeping
 	}
 
 	public IsActive() {
@@ -235,6 +260,10 @@ export default class LineVocals implements SyncedVocals, Giveable {
 
 	// Deconstructor
 	public Destroy() {
+		if (this.Options.root) {
+			this.Container.removeAttribute("data-jel-line-easing")
+			this.Container.removeAttribute("data-jel-line-response")
+		}
 		this.Maid.Destroy()
 	}
 }
