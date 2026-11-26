@@ -22,6 +22,13 @@ Current build: **6.0.0**. The fine print lives in [LOCAL.md](LOCAL.md)
 This is its own project now. If something breaks, report it here, and please
 don't go bother the original author about it they didn't do this, and I should prolly detach the fork at this point.
 
+# Changes in this Fork
+- almost everything is now a toggle (customizable)
+- tons of qol fix: caching fix, refactor the background (resource hogger), etc.
+- conversions/reading: pinyin, korean, furigana, katakana, romaji (all of these handles wordsync btw)
+- customizable nowplaying card: length, size, padding, etc.
+- display mode per lyric type: line sync/word sync, threshold customizable
+
 ## Overview
 
 **Where lyrics show up**
