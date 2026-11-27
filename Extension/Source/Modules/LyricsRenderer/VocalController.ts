@@ -3,7 +3,7 @@ import { Signal } from "@Universal/Modules/Signal.ts";
 import type { LyricDocument, LyricVoice } from "../LyricDocument.ts";
 import { LayoutVoice, type DisplayRun } from "../TextLayout.ts";
 import { LineProjection, ResolveDetail } from "../RenderProjection.ts";
-import { ApplyRenderingAttributes, OnlyAnimationChanged } from "./RenderEffects.ts";
+import { ApplyInstantAttribute, ApplyRenderingAttributes, OnlyAnimationChanged } from "./RenderEffects.ts";
 import type { RenderingCounters, RenderingProfile } from "../../RenderingSettings.ts";
 import type { SyncedVocals } from "./Types.d.ts";
 import SyllableVocals from "./Components/SyllableVocals.ts";
@@ -142,7 +142,8 @@ export class VocalController implements SyncedVocals {
     if (effectsChanged) {
       this.ruby?.SetRendering(this.profile, nextEffects, time, animationOnly);
       if (this.secondary) {
-        if (!animationOnly) ApplyRenderingAttributes(this.secondary.root, nextEffects);
+        if (animationOnly) ApplyInstantAttribute(this.secondary.root, nextEffects);
+        else ApplyRenderingAttributes(this.secondary.root, nextEffects);
         if (IsTimedChild(this.secondary.child)) this.secondary.child.SetRendering(nextEffects, time);
       }
     }
@@ -178,12 +179,16 @@ export class VocalController implements SyncedVocals {
     this.profile = profile;
     const kind = ResolveDetail(this.document, profile.detail);
     if (animationOnly) {
+      ApplyInstantAttribute(this.root, profile);
       if (IsTimedChild(this.child)) this.child.SetRendering(profile, time);
       const reading = this.annotationRendering();
       const updateReadings = OnlyAnimationChanged(previousReading, reading);
       if (updateReadings) {
         this.ruby?.SetRendering(profile, reading, time, true);
-        if (this.secondary && IsTimedChild(this.secondary.child)) this.secondary.child.SetRendering(reading, time);
+        if (this.secondary) {
+          ApplyInstantAttribute(this.secondary.root, reading);
+          if (IsTimedChild(this.secondary.child)) this.secondary.child.SetRendering(reading, time);
+        }
       }
       if (this.presentationVisible) {
         if (IsTimedChild(this.child)) this.child.Reconcile(time);

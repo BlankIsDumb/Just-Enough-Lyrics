@@ -1,35 +1,92 @@
 # Just Enough Lyrics
 
-![Fullscreen view: Thai and Japanese vocals on opposite sides, furigana above the kanji](docs/images/fullscreen.jpg)
+![Fullscreen lyrics lighting up word by word, furigana above the kanji](docs/images/hero.webp)
 
 Animated, synced lyrics for Spotify, as a Spicetify extension. Originally a
-fork of [Beautiful Lyrics](https://github.com/surfbryce/beautiful-lyrics) by
-surfbryce, then picked up a new name, a settings menu roughly the size of a tax
-return, and a validation log longer than most short stories.
+fork of [Beautiful Lyrics](https://github.com/surfbryce/beautiful-lyrics), then
+picked up a new name, a settings menu roughly the size of a tax return, and a
+validation log longer than most short stories.
 
 The pitch: the pretty lyrics, minus whatever you personally find annoying. Too
 much glow? Off. Lines bouncing like they had three espressos? Off. Blur on
 everything except the line you're reading? Configurable, obviously. Most of
 these switches exist. The rest are on a to-do list with no natural predators.
 
-A lot of the code and docs were written with Claude, man's literally owned the repo atp. A human picked every fight
-with CSS, made the calls, and answers for what breaks.
+## What this fork adds
 
-Current build: **6.0.0**. The fine print lives in [LOCAL.md](LOCAL.md)
+- **You decide how much.** Highlight, glow, scale, motion, blur, even the fade
+  (Instant): all switches. Word-synced and line-synced lyrics get separate
+  looks, and the Now Playing card and fullscreen each get their own. Presets
+  (Classic, Minimal, Balanced) if you'd rather not touch any of it.
+- **Lyrics more often.** Five sources get asked at once, the best answer wins,
+  and you can overrule it per song. Word sync with too few timings per line
+  shows as line sync instead of pretending (you pick the threshold).
+- **Readings that keep up.** Furigana, romaji, kana, pinyin and Korean romaja
+  follow the word timing, so a reading lights up with its word. The
+  dictionaries ship inside the extension; nothing downloads mid-song.
+- **Lighter.** Minimal costs a fraction of the full look, a hidden card stops
+  animating, and the animated background was reworked to stop hogging
+  resources.
+
+## A quick look
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><img width="65%" src="docs/images/readings.webp" alt="Now Playing card switching from furigana to romaji above the line to romaji replacing it"></p>
+      <b>Readings.</b> Romaji, Kana or Furigana for Japanese, pinyin for
+      Chinese, romaja for Korean. Above the line or replacing it.
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><img width="65%" src="docs/images/corner-menus.webp" alt="The source menu and quick settings opening from the corner buttons"></p>
+      <b>Two corner buttons.</b> Switch the source for this song, or change
+      the offset, text size and readings without opening the full settings.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><img width="80%" src="docs/images/looks.webp" alt="One song switching between the Classic, Minimal and Instant looks"></p>
+      <b>Classic, Minimal, Instant.</b> Same song, three looks. Instant
+      drops the fade, so the highlight snaps instead of easing in.
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><img width="80%" src="docs/images/context.webp" alt="Fullscreen lyrics fading out with distance from the current line"></p>
+      <b>Context.</b> Show only the lines around the current one, or keep
+      the rest muted. Fullscreen can fade them out by distance.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img width="100%" src="docs/images/card-heights.png" alt="The Now Playing card at Default, Extended and Max height">
+      <br><b>The Now Playing card.</b> Default, Extended or Max height, or
+      turn it off and get your sidebar back.
+    </td>
+    <td width="50%" valign="top">
+      <img width="100%" src="docs/images/text-detail.webp" alt="The same word-synced song shown word by word, then line by line">
+      <br><b>Word or Line, your call.</b> Word-synced songs can show line by
+      line instead, separately for the card and fullscreen.
+    </td>
+  </tr>
+</table>
+
+<sub>Shown with the Comfy theme. Without a theme, the lyrics follow Spotify's own look.</sub>
+
+Suggested fonts (the ones [Comfy](https://github.com/BlankIsDumb/Comfy) uses): [Nunito](https://fonts.google.com/specimen/Nunito) for Latin text, [Zen Kaku Gothic Antique](https://fonts.google.com/specimen/Zen+Kaku+Gothic+Antique) Medium for Japanese, and [SOV_monomon](https://www.f0nt.com/release/sov_monomon/) for Thai. JEL doesn't bundle fonts; your Spicetify theme should handle that.
+
+Current build: **6.0.1**. The fine print lives in [LOCAL.md](LOCAL.md)
 (where every setting is and what it actually does) and [VALIDATION.md](VALIDATION.md)
 (what was tested, how, and what wasn't).
+
+A lot of the code and docs were written with Claude, man's literally owned the repo atp. A human picked every fight
+with CSS, made the calls, and answers for what breaks.
 
 This is its own project now. If something breaks, report it here, and please
 don't go bother the original author about it they didn't do this, and I should prolly detach the fork at this point.
 
-# Changes in this Fork
-- almost everything is now a toggle (customizable)
-- tons of qol fix: caching fix, refactor the background (resource hogger), etc.
-- conversions/reading: pinyin, korean, furigana, katakana, romaji (all of these handles wordsync btw)
-- customizable nowplaying card: length, size, padding, etc.
-- display mode per lyric type: line sync/word sync, threshold customizable
+## Everything it does
 
-## Overview
+<details>
+<summary>The long version</summary>
 
 **Where lyrics show up**
 
@@ -55,9 +112,8 @@ don't go bother the original author about it they didn't do this, and I should p
 
 None of it is locked in: switch the source mid-song from the corner menu, no
 reload, and if word-by-word is too much, **Word sync → Text detail → Line** shows
-word-synced songs line by line instead, per view.
-
-<img src="docs/images/card-furigana.jpg" alt="Now Playing card with furigana above the kanji" width="320">
+word-synced songs line by line instead, per view. **Timings → Minimum timed
+segments per line** decides when word sync is too thin to count as word sync.
 
 **What it does to the text**
 
@@ -69,14 +125,18 @@ word-synced songs line by line instead, per view.
   mid-song.
 - Separate looks for word-synced and line-synced lyrics in every view: presets
   (Classic, Minimal, Balanced, or Custom, which is what you get the moment you
-  touch anything), highlight, glow, scale, motion, blur.
+  touch anything), highlight, Instant (no fade), glow, scale, motion, blur.
 - One font for everything, plus sizes, weights, line height and column width per
   view.
 - Context: show only the lines near the current one, or mute the rest.
   Fullscreen can fade them out by distance, like a slightly dramatic memory.
-- Dots for instrumental breaks, gap hold for line lyrics, a global delay plus
-  per-view offsets for when the lyrics and the singer disagree, and an anchor for
-  where the current line sits.
+- Dots for instrumental breaks, highlight hold across short gaps, a global delay
+  plus per-view offsets for when the lyrics and the singer disagree, and an
+  anchor for where the current line sits.
+
+</details>
+
+## The honest part
 
 **What it costs**
 
@@ -104,9 +164,9 @@ Spotify.
 
 ## Installation
 
-There's no release download yet. One will appear here eventually, and it will be
-a single `.mjs` file. Until then, build it yourself (see [Building](#building),
-three commands), or grab `dist/just-enough-lyrics.mjs` straight from this repo.
+Grab `just-enough-lyrics.mjs` from the
+[latest release](https://github.com/BlankIsDumb/Just-Enough-Lyrics/releases/latest). That one file is
+the whole extension. Or build it yourself (see [Building](#building), three commands).
 
 You need a working [Spicetify](https://spicetify.app) first. If you also have
 the original Beautiful Lyrics installed, turn it off, or the two will fight over

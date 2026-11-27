@@ -10,7 +10,7 @@ const {ClassicRendering,ApplyTextPreset,NormalizeRendering,CreateRenderingCounte
 test('editable text presets preserve detail, canonicalize tags and do not lock independent effects', () => {
   const minimal=ApplyTextPreset({...ClassicRendering,detail:'line'},'minimal');
   assert.equal(minimal.detail,'line'); assert.equal(minimal.highlight,'off');
-  for(const key of ['scale','verticalMotion','glow','blur','emphasis'])assert.equal(minimal[key],false);
+  for(const key of ['instant','scale','verticalMotion','glow','blur','emphasis'])assert.equal(minimal[key],false);
   const custom=NormalizeRendering({...minimal,glow:true});
   assert.equal(custom.preset,'custom');assert.equal(custom.glow,true);assert.equal(custom.highlight,'off');
   assert.deepEqual(ApplyTextPreset(custom,'classic'),{...ClassicRendering,detail:'line'});
@@ -18,6 +18,19 @@ test('editable text presets preserve detail, canonicalize tags and do not lock i
   assert.equal(ResolveDetail({type:'Syllable',precision:'line'},'word'),'line');
   assert.equal(ResolveDetail({type:'Syllable',precision:'line'},'auto'),'line'); // actual source precision bounds operational detail
   assert.equal(ResolveDetail({type:'Static',precision:'static'},'word'),'plain');
+});
+
+test('Instant accepts booleans, customizes a named preset and resets with any named preset', () => {
+  const minimal=ApplyTextPreset({...ClassicRendering},'minimal');
+  const {instant,...saved}=minimal;
+  assert.deepEqual(NormalizeRendering(saved),minimal);
+  for(const invalid of [null,0,1,'true',[],{}])assert.deepEqual(NormalizeRendering({...saved,instant:invalid}),minimal);
+  assert.deepEqual(NormalizeRendering({...saved,instant:false}),minimal);
+  const custom=NormalizeRendering({...saved,instant:true});
+  assert.equal(custom.instant,true);
+  assert.equal(custom.preset,'custom');
+  assert.equal(custom.highlight,'off');
+  for(const preset of ['classic','minimal','balanced'])assert.equal(ApplyTextPreset(custom,preset).instant,false);
 });
 
 test('boundary scheduler skips normal ticks, respects inclusive points and sweeps only on discontinuity', () => {

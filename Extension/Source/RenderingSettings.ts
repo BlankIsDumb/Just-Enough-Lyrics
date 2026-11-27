@@ -8,27 +8,27 @@ export type TextHighlight = "classic" | "off" | "segment" | "progressive";
 export type TextPreset = "classic" | "minimal" | "balanced" | "custom";
 export type AnimationEasing = "classic" | "linear" | "ease-in" | "ease-out" | "ease-in-out";
 export type AnimationResponse = "classic" | "slow" | "fast" | "direct";
-export const AnimationFields = ["animationEasing", "animationResponse"] as const;
+export const AnimationFields = ["animationEasing", "animationResponse", "instant"] as const;
 export type RenderingProfile = {
-  detail: TextDetail; preset: TextPreset; highlight: TextHighlight;
+  detail: TextDetail; preset: TextPreset; highlight: TextHighlight; instant: boolean;
   scale: boolean; verticalMotion: boolean; glow: boolean; blur: boolean;
   emphasis: boolean;
   animationEasing: AnimationEasing;
   animationResponse: AnimationResponse;
 };
 export const ClassicRendering: Readonly<RenderingProfile> = Object.freeze({
-  detail: "auto", preset: "classic", highlight: "classic", scale: true,
+  detail: "auto", preset: "classic", highlight: "classic", instant: false, scale: true,
   verticalMotion: true, glow: true, blur: true, emphasis: true,
   animationEasing: "classic", animationResponse: "classic",
 });
 export function NormalizeRendering(value?: Partial<RenderingProfile>, defaults: Readonly<RenderingProfile> = ClassicRendering): RenderingProfile {
-  const result: RenderingProfile = { ...defaults, animationEasing: "classic", animationResponse: "classic" };
+  const result: RenderingProfile = { ...defaults, instant: false, animationEasing: "classic", animationResponse: "classic" };
   if (["auto", "line", "word"].includes(value?.detail!)) result.detail = value!.detail!;
   if (["classic", "minimal", "balanced", "custom"].includes(value?.preset!)) result.preset = value!.preset!;
   if (["classic", "off", "segment", "progressive"].includes(value?.highlight!)) result.highlight = value!.highlight!;
   if (["classic", "linear", "ease-in", "ease-out", "ease-in-out"].includes(value?.animationEasing!)) result.animationEasing = value!.animationEasing!;
   if (["classic", "slow", "fast", "direct"].includes(value?.animationResponse!)) result.animationResponse = value!.animationResponse!;
-  for (const key of ["scale", "verticalMotion", "glow", "blur", "emphasis"] as const) {
+  for (const key of ["instant", "scale", "verticalMotion", "glow", "blur", "emphasis"] as const) {
     if (typeof value?.[key] === "boolean") result[key] = value[key]!;
   }
   // Detail is an independent preference: preset identity describes the effect
@@ -43,7 +43,7 @@ export function NormalizeRendering(value?: Partial<RenderingProfile>, defaults: 
 export function ApplyTextPreset(current: RenderingProfile, preset: Exclude<TextPreset, "custom">): RenderingProfile {
   if (preset === "classic") return { ...ClassicRendering, detail: current.detail };
   return { detail: current.detail, preset, highlight: preset === "minimal" ? "off" : "progressive",
-    scale: false, verticalMotion: false, glow: false, blur: false, emphasis: false,
+    instant: false, scale: false, verticalMotion: false, glow: false, blur: false, emphasis: false,
     animationEasing: "classic", animationResponse: "classic" };
 }
 export const ContinuousTextEffects = (profile: RenderingProfile) =>

@@ -10,7 +10,7 @@ import {buildVocalFixture} from './renderer-fixture.mjs';
 test('real controllers retain cases/lifetime; universal cue eligibility removes work/space without bypassing manual grace', {skip:!chrome},async()=>{
   const {code,css}=await buildVocalFixture(undefined,true);
   const script=`(async()=>{${code}
-    const {VocalController,CueController,RenderScheduler,LyricsScroller,ClassicRendering,ApplyTextPreset,CreateRenderingCounters,NormalizeLyrics,LayoutVoice,EffectCurve}=fixtureModule;
+    const {VocalController,CueController,RenderScheduler,LyricsScroller,ClassicRendering,ApplyTextPreset,CreateRenderingCounters,NormalizeLyrics,NormalizeAnnotations,AlignJapanese,LayoutVoice,EffectCurve}=fixtureModule;
     const check=(ok,message)=>{if(!ok)throw Error(message)},owned=[];
     const shell=document.createElement('div');shell.className='shell';
     const scroll=document.createElement('div');scroll.className='LyricsScrollContainer';shell.append(scroll);
@@ -40,6 +40,8 @@ test('real controllers retain cases/lifetime; universal cue eligibility removes 
       let idle=getComputedStyle(roots[0]);const opacity=idle.opacity;
       controllers[0].Animate(5,0,true);
       check(getComputedStyle(roots[0]).opacity===opacity&&getComputedStyle(roots[0]).transitionDuration==='0s','Highlight Off has uniform opacity and no root transition');
+      controllers[0].SetRendering({...minimal,instant:true},5);
+      check(roots[0].dataset.jelInstant==='on'&&roots[0].dataset.jelHighlight==='off','Instant can be set independently of Highlight Off');
       for(const root of roots) for(const span of root.querySelectorAll('.Synced'))check(getComputedStyle(span).backgroundImage==='none'&&getComputedStyle(span).textShadow==='none'&&getComputedStyle(span).webkitTextFillColor==='rgb(255, 255, 255)','Highlight/Glow Off render solid glyphs');
       // Mode changes replace only owned content. All roles, click listeners and
       // source identities survive with two backing voices and alternate runs.
@@ -206,6 +208,34 @@ test('real controllers retain cases/lifetime; universal cue eligibility removes 
       thai.SetRendering({...direct,detail:'line'},1.2);
       const directLine=getComputedStyle(cssLine);
       check(directLine.transitionDuration==='0s'&&directLine.scale==='1.05'&&!cssLine.getAnimations().some(animation=>animation.transitionProperty==='scale')&&!thai.child.GlowSpring,'whole-line Direct cancels the in-flight transition and releases its glow spring');
+
+      const instantGroup=document.createElement('div');instantGroup.className='VocalsGroup';lyrics.append(instantGroup);
+      const instantDoc=NormalizeLyrics({Type:'Line',StartTime:1,EndTime:5,Content:[{Type:'Vocal',Text:'猫',StartTime:1,EndTime:5}]});
+      const voice=instantDoc.groups[0].voices[0];
+      const vocal=new VocalController(instantGroup,instantDoc,voice,ClassicRendering);owned.push(vocal);
+      const readings=AlignJapanese(voice,[{surface_form:'猫',reading:'ネコ'}],'romaji',(_,form)=>form==='kana'?'ねこ':'neko');
+      const inherited=NormalizeAnnotations({secondary:'romaji',ruby:true});
+      vocal.SetAnnotations(inherited,readings,readings,2);
+      const primary=instantGroup.querySelector('.RubyPrimary');
+      const readingRoots=[instantGroup.querySelector('.SecondaryText'),instantGroup.querySelector('.RubyReading')];
+      const checkFade=(root,instant)=>{
+        const style=getComputedStyle(root);
+        check(root.dataset.jelInstant===(instant?'on':'off')&&style.transitionProperty===(instant?'none':'opacity')&&style.transitionDuration===(instant?'0s':'0.25s'),'vocal fade matches its profile');
+      };
+      const lineNodes=[primary,...readingRoots].map(root=>root.querySelector('.Line'));
+      [primary,...readingRoots].forEach(root=>checkFade(root,false));
+      vocal.SetRendering({...ClassicRendering,instant:true},2);
+      [primary,...readingRoots].forEach(root=>checkFade(root,true));
+      const separate=structuredClone(inherited);
+      separate.cases.Line={inherit:false,effects:{...ClassicRendering,instant:true}};
+      vocal.SetAnnotations(separate,readings,readings,2);
+      vocal.SetRendering(ClassicRendering,2);
+      checkFade(primary,false);readingRoots.forEach(root=>checkFade(root,true));
+      const faded=structuredClone(separate);faded.cases.Line.effects.instant=false;
+      vocal.SetAnnotations(faded,readings,readings,2);
+      readingRoots.forEach(root=>checkFade(root,false));
+      check(lineNodes.every(node=>node?.isConnected)&&getComputedStyle(lineNodes[0]).transitionProperty==='scale','live Instant edits retain mounted text and line scale transitions');
+
       const oldRoot=roots[0];controllers[0].Destroy();oldRoot.click();check(clicks===18&&!oldRoot.isConnected,'Destroy removes root/listener');
       document.body.textContent='RENDERING_PASS';
     }catch(error){document.body.textContent='RENDERING_FAIL: '+error.message}

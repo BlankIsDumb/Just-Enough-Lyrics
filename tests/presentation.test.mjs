@@ -500,15 +500,16 @@ test('schema 10 animation and cue preferences migrate lazily, survive a stale le
   settings.subscribeAnnotations(view => events.push(['reading', view]));
   settings.subscribeCues((...args) => events.push(['cue', ...args]));
   const line = settings.getRendering('NowPlaying', 'Line');
-  settings.saveRendering('NowPlaying', 'Line', { ...line, animationResponse: 'fast' });
+  settings.saveRendering('NowPlaying', 'Line', { ...line, animationResponse: 'fast', instant: true });
   assert.equal(storage.getItem(key + '/Migration/schema10'), raw);
   assert.equal(JSON.parse(storage.getItem(key)).version, 12);
   const readings = settings.getAnnotations('NowPlaying');
   readings.cases.Word.effects.animationEasing = 'ease-in-out';
+  readings.cases.Word.effects.instant = true;
   settings.saveAnnotations('NowPlaying', readings);
   settings.saveCues('NowPlaying', { ...stale.cues, lastSeconds: .125 });
   assert.deepEqual(events, [
-    ['rendering', 'NowPlaying', 'Line', ['preset', 'animationResponse']],
+    ['rendering', 'NowPlaying', 'Line', ['preset', 'instant', 'animationResponse']],
     ['reading', 'NowPlaying'],
     ['cue', 'NowPlaying', ['lastSeconds']],
   ]);
@@ -518,6 +519,7 @@ test('schema 10 animation and cue preferences migrate lazily, survive a stale le
   const reopened = CreatePresentationSettings(storage);
   const effectiveLine = reopened.getRendering('NowPlaying', 'Line');
   assert.equal(effectiveLine.animationResponse, 'fast');
+  assert.equal(effectiveLine.instant, true);
   assert.equal(effectiveLine.scale, false);
   assert.equal(reopened.getRendering('NowPlaying', 'Word').animationResponse, 'classic');
   assert.equal(reopened.getRendering('FullLyrics', 'Line').animationResponse, 'classic');
@@ -531,6 +533,7 @@ test('schema 10 animation and cue preferences migrate lazily, survive a stale le
   const independent = AnnotationRendering(annotation, 'Word', effectiveLine);
   assert.equal(independent.animationEasing, 'ease-in-out');
   assert.equal(independent.animationResponse, 'classic');
+  assert.equal(independent.instant, true);
   annotation.cases.Word.inherit = true;
   const inherited = AnnotationRendering(annotation, 'Word', effectiveLine);
   assert.equal(inherited.animationEasing, 'classic');

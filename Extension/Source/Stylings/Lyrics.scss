@@ -169,6 +169,10 @@
 	contain: layout;
 }
 
+.Vocals[data-jel-instant="on"] {
+	transition: none;
+}
+
 .Lyrics .Vocals {
 	width: 95cqw;
 }

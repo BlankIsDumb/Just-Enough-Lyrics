@@ -1,6 +1,6 @@
 # Just Enough Lyrics local build notes
 
-Current build is **6.0.0**. See [VALIDATION.md](VALIDATION.md) for
+Current build is **6.0.1**. See [VALIDATION.md](VALIDATION.md) for
 build and installation evidence.
 
 ## Where things are
@@ -30,13 +30,18 @@ spacing alone has three independent surfaces.
 - The Now Playing card has no buttons and is always expanded. Hide it with Now
   Playing → Enabled. "Card height" offers Default (340 px), Extended (500 px)
   and Max (620 px). With Max and the default top anchor, one earlier line stays
-  above the current one.
+  above the current one. Without a theme override the card uses Spotify's own
+  card surface (`--background-elevated-base`), so it matches the panel's other
+  sections.
 - The lyrics page opens and closes from the playbar's "Lyrics Page" button, and
   fullscreen from "Enter Fullscreen".
 
 Easing changes the curve between effect keyframes. Response changes how quickly
 scale, vertical motion and glow reach their targets. Direct applies the current
-target immediately. Whole-line display uses the viewer’s Line profile for all
+target immediately. Instant, right under Highlight, drops the 0.25 s fade when a
+lyric becomes active or sung; Highlight Off has no fade to drop. Turning it on
+makes a named preset Custom, and readings get their own Instant when they don't
+use the text effects. Whole-line display uses the viewer’s Line profile for all
 text effects, including word-timed songs displayed as Line. Its reading effects
 can inherit that profile or use the independent Line reading override.
 
@@ -205,7 +210,7 @@ kanji, preserving okurigana and grouped compounds. Bounded ambiguous alignment
 omits unsafe ruby rather than inventing character readings or phoneme timing.
 
 Each display mode can inherit its text effects or independently configure reading
-highlight, scale, motion, glow and inactive blur. Character emphasis is disabled
+highlight, Instant, scale, motion, glow and inactive blur. Character emphasis is disabled
 for mapped readings. Per-view relative row/ruby sizes, row gap, letter spacing,
 opacity and alignment reuse completed conversion results. Edits to an inactive
 reading override are remembered without updating visible readings. Adding another

@@ -380,6 +380,12 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       check(rawBefore===JSON.stringify([...data])&&sourceEvents===0&&renderEvents===0,'help writes nothing');
       wordPreset.value='minimal';change(wordPreset);
       check(PresentationSettings.getRendering('FullLyrics','Word').preset==='minimal'&&renderEvents===1,'preset applies without Save once');
+      const wordInstant=form.querySelector('#JEL-FullLyrics-Word-instant');
+      check(!wordInstant.checked&&helpText('#JEL-FullLyrics-Word-instant')==='Active and sung lyrics switch without fading. Classic: Off','Instant defaults off with help');
+      wordInstant.click();
+      check(PresentationSettings.getRendering('FullLyrics','Word').instant&&wordPreset.value==='custom'&&!PresentationSettings.getRendering('NowPlaying','Word').instant,'Instant is independent and customizes only its own profile');
+      wordPreset.value='minimal';change(wordPreset);
+      check(!wordInstant.checked&&!PresentationSettings.getRendering('FullLyrics','Word').instant,'a named preset clears Instant');
       check(PresentationSettings.getCues('FullLyrics').motion&&cueEvents===0,'text preset never changes universal dots');
       const glowBefore=wordGlow.checked;wordGlow.previousElementSibling.click();check(wordGlow.checked===glowBefore,'help never toggles switch');
       const gr=wordGlow.getBoundingClientRect(),rr=wordGlow.parentElement.getBoundingClientRect();check(Math.abs(gr.right-(rr.right-parseFloat(getComputedStyle(wordGlow.parentElement).paddingRight)))<=1,'effect switch right edge');
@@ -475,6 +481,10 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       const readingGlow=form.querySelector('#JEL-FullLyrics-Word-Reading-glow');readingGlow.click();
       check(!PresentationSettings.getAnnotations('FullLyrics').cases.Word.inherit&&!PresentationSettings.getAnnotations('FullLyrics').cases.Word.effects.glow&&PresentationSettings.getAnnotations('FullLyrics').cases.Line.inherit,'reading effects are sourcecase scoped');
       check(annotationEvents===3,'reading events use a separate immediate channel');
+      const readingInstant=form.querySelector('#JEL-FullLyrics-Word-Reading-instant');
+      check(!readingInstant.checked&&helpText('#JEL-FullLyrics-Word-Reading-instant')==='Readings switch without fading. Classic: Use text effects','reading Instant help reflects Classic inheritance');
+      readingInstant.click();
+      check(PresentationSettings.getAnnotations('FullLyrics').cases.Word.effects.instant&&!PresentationSettings.getRendering('FullLyrics','Word').instant,'reading Instant saves independently');
       const readingResponse=form.querySelector('#JEL-FullLyrics-Word-Reading-AnimationResponse');
       check(!readingResponse.matches(':disabled'),'independent readings expose response');
       readingResponse.value='slow';change(readingResponse);

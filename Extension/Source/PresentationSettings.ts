@@ -3,7 +3,7 @@ import { NormalizeBackground, DefaultBackgrounds, BackgroundFields, type Backgro
 import { HorizontalSurfaces, NormalizeHorizontalSpacing, type HorizontalSurface } from "./HorizontalSpacing.ts";
 import { NormalizeLayout, NormalizeFontFamily, LayoutFields, LayoutCategories, DefaultLayouts, EffectiveLayout, type LayoutProfile, type LayoutCategory } from "./LayoutSettings.ts";
 import { NormalizeAnnotations, NormalizeConversions, EffectiveConversion, type ConversionProfile, type AnnotationProfile } from "./AnnotationSettings.ts";
-import { NormalizeRendering, ApplyTextPreset, ClassicRendering, NormalizeCues, type CueSettings, SourceCases, type SourceCase, type RenderingProfile } from "./RenderingSettings.ts";
+import { NormalizeRendering, ApplyTextPreset, ClassicRendering, AnimationFields, NormalizeCues, type CueSettings, SourceCases, type SourceCase, type RenderingProfile } from "./RenderingSettings.ts";
 // Presentation owns no provider, player or annotation dependencies. Saving a view
 // preference can only notify that view; it must never invalidate source choices.
 export type PresentationView = "NowPlaying" | "FullLyrics";
@@ -267,11 +267,13 @@ export function CreatePresentationSettings(storage: Pick<Storage, "getItem" | "s
       // The legacy adapter does not own the new animation and cue-window fields.
       // A language edit based on a stale snapshot must preserve their live values.
       for (const sourceCase of SourceCases) {
-        const { animationEasing, animationResponse } = current.renderingCases[sourceCase];
-        renderingCases[sourceCase] = NormalizeRendering({ ...renderingCases[sourceCase], animationEasing, animationResponse });
-        const reading = current.annotations.cases[sourceCase].effects;
-        annotations.cases[sourceCase].effects.animationEasing = reading.animationEasing;
-        annotations.cases[sourceCase].effects.animationResponse = reading.animationResponse;
+        const rendering = renderingCases[sourceCase];
+        const reading = annotations.cases[sourceCase].effects;
+        for (const field of AnimationFields) {
+          Object.assign(rendering, { [field]: current.renderingCases[sourceCase][field] });
+          Object.assign(reading, { [field]: current.annotations.cases[sourceCase].effects[field] });
+        }
+        renderingCases[sourceCase] = NormalizeRendering(rendering);
       }
       save(view, { ...current, ...values, background: current.background, layout: current.layout, contextAppearance: current.contextAppearance, conversions: NormalizeConversions(conversions), annotations,
         renderingCases, cues: NormalizeCues({ ...values.cues, lastSeconds: current.cues.lastSeconds }) });
