@@ -1,7 +1,7 @@
 .LoadingLyricsCard {
 	display: flex;
 	height: 340px;
-	background-color: var(--background-tinted-base) !important;
+	background-color: var(--background-elevated-base, #1f1f1f) !important;
 	border-radius: 8px !important;
 	opacity: 0.35;
 	&[data-card-height="extended"] { height: 500px; }
@@ -19,7 +19,7 @@
 		max-height: 620px;
 		.LyricsContent .ContentContainer { height: 51cqh; max-height: 547px; }
 	}
-	background-color: var(--background-tinted-base) !important;
+	background-color: var(--background-elevated-base, #1f1f1f) !important;
 	border-radius: 8px;
 	padding: 16px;
 

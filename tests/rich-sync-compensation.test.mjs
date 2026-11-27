@@ -205,6 +205,54 @@ test('hold gate uses internal all-voice silence and excludes the exact cutoff', 
   assert.equal(covered.Source.RichSyncHoldSeconds, undefined, 'overlapping backing vocals leave no internal silence');
 });
 
+for (const provider of ['LRCLIB', 'Spotify']) {
+  test(`Auto rejects a tied sparse ${provider} copy that would lose word precision`, () => {
+    const mm = song('Musixmatch', 'rich');
+    const other = song(provider, 'rich');
+    const settings = { ...defaults, minimumSegmentsPerLine: 4 };
+    const ranked = [other, mm].map(lyrics => ({
+      lyrics, provider: lyrics.Source.Provider, timings: lyrics.Source.UniqueTimings, trackId: lyrics.Source.TrackId,
+    })).sort(compareCandidates).map(entry => entry.lyrics);
+    assert.equal(ranked[0], mm);
+    for (const pin of [undefined, provider]) {
+      const selected = SelectCompensatedLyrics(ranked, settings, pin);
+      assert.equal(selected.Source.Provider, pin || 'Musixmatch');
+      assert.equal(selected.Source.HasWordSync, false);
+      assert.equal(selected.Source.RichSyncHoldSeconds, 5);
+    }
+    const noMinimum = { ...settings, minimumSegmentsPerLine: 0 };
+    const selected = SelectCompensatedLyrics(ranked, noMinimum);
+    assert.equal(selected, SelectCompensatedLyrics([other], noMinimum));
+    assert.equal(selected.Source.Provider, provider);
+    assert.equal(selected.Source.HasWordSync, true);
+    assert.equal(selected.Source.RichSyncHoldSeconds, 5);
+  });
+}
+
+test('Auto skips sparse alternatives and compensates the first passing eligible source using its own gaps', () => {
+  const sparse = [...rows, [22, 23, [22]], [26, 27, [26]], [30, 31, [30]]];
+  const mm = song('Musixmatch', 'rich', sparse);
+  const tied = song('Spotify', 'rich', sparse);
+  const dense = [[2, 3, [2, 2.25, 2.5, 2.75]], [6, 7, [6, 6.25, 6.5, 6.75]]];
+  const passing = song('LRCLIB', 'rich', dense);
+  assert.equal(passing.Source.UniqueTimings, mm.Source.UniqueTimings);
+  const settings = { ...defaults, minimumSegmentsPerLine: 4 };
+  const ranked = [mm, tied, passing];
+  const held = SelectCompensatedLyrics(ranked, settings);
+  assert.equal(held, SelectCompensatedLyrics([passing], settings));
+  assert.equal(held.Source.Provider, 'LRCLIB');
+  assert.equal(held.Source.HasWordSync, true);
+  assert.equal(held.Source.RichSyncHoldSeconds, 5);
+  assert.equal(SelectCompensatedLyrics(ranked, { ...settings, holdWordSync: false }), passing);
+  const cutoff = song('LRCLIB', 'rich', [dense[0], [8, 9, [8, 8.25, 8.5, 8.75]]]);
+  assert.equal(SelectCompensatedLyrics([mm, tied, cutoff], settings), cutoff);
+  assert.equal(SelectCompensatedLyrics(ranked, settings, 'Musixmatch'), SelectCompensatedLyrics([mm], settings));
+  for (const provider of ['AMLL', 'Spicy']) {
+    const literal = song(provider, 'rich', sparse);
+    assert.equal(SelectCompensatedLyrics([mm, tied, literal, passing], settings), literal);
+  }
+});
+
 for (const provider of providers) for (const pinned of [false, true]) for (const holdWordSync of [false, true]) {
   test(`${provider} ${pinned ? 'pinned' : 'Auto'} word hold ${holdWordSync}: yield only for held sources to another provider with enough word timings`, () => {
     const settings = { ...defaults, holdWordSync };
@@ -219,7 +267,7 @@ for (const provider of providers) for (const pinned of [false, true]) for (const
       const before = JSON.stringify(ranked);
       const selected = SelectCompensatedLyrics(ranked, settings, pinned ? provider : undefined);
       const shouldYield = eligible(provider) && !pinned && (shape !== 'rich' || !passing || holdWordSync) && delta >= 0;
-      if (shouldYield) assert.equal(selected, other);
+      if (shouldYield) assert.equal(selected, SelectCompensatedLyrics([other], settings));
       else assert.equal(selected.Source.Provider, provider);
       assert.equal(JSON.stringify(ranked), before, 'selection never reorders candidates or mutates raw data');
       const disabled = SelectCompensatedLyrics(ranked, { ...settings, holdSeconds: 0 }, pinned ? provider : undefined);
@@ -366,7 +414,7 @@ for (const provider of providers) for (const pinned of [false, true]) {
       SaveRichSyncSetting('holdWordSync', true);
       assert.equal(player.selected().Source.Provider, eligible(provider) && !pinned ? other.Source.Provider : provider);
       assert.equal(player.selected().Source.HasWordSync, true, 'passing rich stays word precision when held');
-      assert.equal(player.selected().Source.RichSyncHoldSeconds, eligible(provider) && pinned ? 6 : undefined);
+      assert.equal(player.selected().Source.RichSyncHoldSeconds, eligible(provider) && (pinned || eligible(other.Source.Provider)) ? 6 : undefined);
       const toggleSignals = signals;
       SaveRichSyncSetting('holdWordSync', true);
       assert.equal(signals, toggleSignals, 'unchanged toggle does not remount');

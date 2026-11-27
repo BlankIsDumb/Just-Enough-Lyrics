@@ -456,6 +456,7 @@ export function OpenProviderSettings() {
         "Whole segment lights each part at once. Progressive fills it with the timing. Off keeps text solid.", "Classic");
       highlight.setAttribute("aria-label", `${viewTitle} ${sourceCase} highlight`);
       for (const [key, text, help] of [
+        ["instant", "Instant", "Active and sung lyrics switch without fading."],
         ["scale", "Scale", "Grows the active lyric."],
         ["verticalMotion", "Vertical motion", "Lifts active words slightly."],
         ["glow", "Glow", "Adds a glow to active lyrics."],
@@ -463,7 +464,7 @@ export function OpenProviderSettings() {
         ["emphasis", "Emphasis", "Extra animation on long-held words."],
       ] as const) {
         if (sourceCase === "Line" && (key === "verticalMotion" || key === "emphasis")) continue;
-        const input = toggle(appearance, text, prefix + key, read()[key], help, "On"); effectInputs.set(key, input);
+        const input = toggle(appearance, text, prefix + key, read()[key], help, key === "instant" ? "Off" : "On"); effectInputs.set(key, input);
         input.setAttribute("aria-label", `${viewTitle} ${sourceCase} ${text.toLowerCase()}`);
         checkbox(input, value => PresentationSettings.saveRendering(view, sourceCase, { ...read(), [key]: value, preset: "custom" }), () => read()[key]);
       }
@@ -530,6 +531,10 @@ export function OpenProviderSettings() {
       const readingHighlight = select(custom, "Highlight", prefix + "ReadingHighlight", [["classic", "Classic"], ["off", "Off"], ["segment", "Whole segment"], ["progressive", "Progressive"]], readCase().effects.highlight,
         "Highlight style for readings.", "Use text effects");
       listen(readingHighlight, "change", () => apply(() => writeCase({ ...readCase(), effects: { ...readCase().effects, highlight: readingHighlight.value as RenderingProfile["highlight"], preset: "custom" } }), () => { readingHighlight.value = readCase().effects.highlight; }));
+      const readingInstant = toggle(custom, "Instant", prefix + "Reading-instant", readCase().effects.instant,
+        "Readings switch without fading.", "Use text effects");
+      readingInstant.setAttribute("aria-label", `${viewTitle} ${sourceCase} reading instant`);
+      checkbox(readingInstant, value => writeCase({ ...readCase(), effects: { ...readCase().effects, instant: value, preset: "custom" } }), () => readCase().effects.instant);
       for (const [key, text] of [["scale", "Scale"], ["verticalMotion", "Vertical motion"], ["glow", "Glow"], ["blur", "Inactive blur"]] as const) {
         if (sourceCase === "Line" && key === "verticalMotion") continue;
         const input = toggle(custom, text, prefix + "Reading-" + key, readCase().effects[key],

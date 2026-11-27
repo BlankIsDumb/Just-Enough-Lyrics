@@ -1,7 +1,7 @@
 import type { LyricDocument, LyricVoice } from "../../LyricDocument.ts";
 import { BuildVoiceText, CreateDisplayRun, LayoutVoice, SafeLetterAnimation, SourceOwnerKey, type DisplayRun } from "../../TextLayout.ts";
 import { LineProjection, ResolveDetail } from "../../RenderProjection.ts";
-import { ApplyRenderingAttributes } from "../RenderEffects.ts";
+import { ApplyInstantAttribute, ApplyRenderingAttributes } from "../RenderEffects.ts";
 import { LetterEmphasis, type RenderingCounters, type RenderingProfile } from "../../../RenderingSettings.ts";
 import SyllableVocals from "./SyllableVocals.ts";
 import LineVocals from "./LineVocals.ts";
@@ -641,7 +641,8 @@ export class RubyVocals {
     this.profile = primary;
     if (!animationOnly) this.InvalidateLayout();
     for (const entry of this.entries) {
-      if (!animationOnly) ApplyRenderingAttributes(entry.root, annotation);
+      if (animationOnly) ApplyInstantAttribute(entry.root, annotation);
+      else ApplyRenderingAttributes(entry.root, annotation);
       if (IsTimedChild(entry.child)) entry.child.SetRendering(annotation, time);
     }
   }

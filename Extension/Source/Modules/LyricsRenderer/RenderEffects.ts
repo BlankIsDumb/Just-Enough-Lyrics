@@ -36,7 +36,13 @@ export const OnlyAnimationChanged = (before: RenderingProfile, after: RenderingP
 
 export function ApplyRenderingAttributes(root: HTMLElement, profile: RenderingProfile) {
   root.setAttribute("data-jel-highlight", profile.highlight);
+  ApplyInstantAttribute(root, profile);
   for (const key of ["scale", "verticalMotion", "glow", "blur"] as const) root.setAttribute(`data-jel-${key}`, profile[key] ? "on" : "off");
+}
+export function ApplyInstantAttribute(root: HTMLElement, profile: RenderingProfile) {
+  // Animation-only updates can change the fade without resetting other effects.
+  const value = profile.instant ? "on" : "off";
+  if (root.getAttribute("data-jel-instant") !== value) root.setAttribute("data-jel-instant", value);
 }
 export function ApplyLineAnimationAttributes(root: HTMLElement, profile: RenderingProfile) {
   // The Classic declarations already provide the default transition. Publish

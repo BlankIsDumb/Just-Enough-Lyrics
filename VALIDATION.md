@@ -1,5 +1,36 @@
 # Validation
 
+## 6.0.1 — 2026-11-27
+
+Three fixes:
+
+- **Auto source switching kept the minimum timed segments rule.** When the Auto
+  winner (Musixmatch, LRCLIB or Spotify) would be held, Auto could switch to
+  another word-synced source and show it raw, skipping the rule. Some LRCLIB
+  word sync is an exact copy of Musixmatch's, so a sparse copy showed word by
+  word. Auto now switches only to a source that keeps word precision after the
+  rule, and that source gets the same hold it would get as the winner. Ranking
+  and pinned sources are unchanged.
+- **The Now Playing card uses Spotify's card surface**
+  (`--background-elevated-base`) instead of a 10% white tint, for the card and its
+  loading placeholder. Themes that restyle the card still win.
+- **Instant** (new, per view and source case, off by default): removes the 0.25 s
+  opacity fade on active and sung lyrics. Readings with their own effects get
+  their own toggle.
+
+723 of 726 tests passed: the one failure is the AL02 case below, and the 2
+skipped tests are the Spicy relay's macOS/Linux folder checks. Bundle SHA-256
+`3A8F9F4B2FF5345B4EA6F16FDC7539945FC6D4621BC2823268A94CE292A8D090`, installed with
+`scripts/install.ps1`; Spotify reports 6.0.1. Checked in Spotify:
+
+- Three songs whose cached LRCLIB word sync copies sparse Musixmatch timing now
+  select Musixmatch as line sync with the 5 s hold (before: LRCLIB word by word).
+  A song with dense Spicy word sync still selects Spicy, literal.
+- With Comfy's artwork background on, the card and Spotify's sections are both
+  rgba(0, 0, 0, .45); with that class removed, both are the scheme's elevated color.
+- Instant on gives all 121 card vocals `transition: none`; off restores the
+  0.25 s opacity transition, live.
+
 ## 6.0.0 — 2026-11-23
 
 The version moves from 5.1.0-local.44 to 6.0.0; the extension code is the same
