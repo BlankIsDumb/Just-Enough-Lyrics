@@ -3,14 +3,10 @@
 ![Fullscreen lyrics lighting up word by word, furigana above the kanji](docs/images/hero.webp)
 
 Animated, synced lyrics for Spotify, as a Spicetify extension. Originally a
-fork of [Beautiful Lyrics](https://github.com/surfbryce/beautiful-lyrics), then
-picked up a new name, a settings menu roughly the size of a tax return, and a
-validation log longer than most short stories.
+fork of [Beautiful Lyrics](https://github.com/surfbryce/beautiful-lyrics).
 
-The pitch: the pretty lyrics, minus whatever you personally find annoying. Too
-much glow? Off. Lines bouncing like they had three espressos? Off. Blur on
-everything except the line you're reading? Configurable, obviously. Most of
-these switches exist. The rest are on a to-do list with no natural predators.
+Pitch: the one stop shop for all possible lyrics configuration you might want, word-synced animated lyrics + readings for cn/jp/kr ? yes, line-synced lyrics 
+fall back to minimal animation? yes, have Spotify sitting on 2nd monitor and want absolutely 0 resource uses while you game? also yes, most of the original repo's animation is now a toggle, basically.
 
 ## What this fork adds
 
@@ -75,10 +71,7 @@ Suggested fonts (the ones [Comfy](https://github.com/BlankIsDumb/Comfy) uses): [
 
 Current build: **6.0.1**. The fine print lives in [LOCAL.md](LOCAL.md)
 (where every setting is and what it actually does) and [VALIDATION.md](VALIDATION.md)
-(what was tested, how, and what wasn't).
-
-A lot of the code and docs were written with Claude, man's literally owned the repo atp. A human picked every fight
-with CSS, made the calls, and answers for what breaks.
+(what was tested, how, and what wasn't). (obviously this part is written by claude)
 
 This is its own project now. If something breaks, report it here, and please
 don't go bother the original author about it they didn't do this, and I should prolly detach the fork at this point.
@@ -145,7 +138,7 @@ one CPU core busy while a song plays; Minimal is a fraction of that. Nothing run
 when nothing shows lyrics, a hidden card stops animating, and a minimized Spotify
 does almost nothing. Making scale and motion cheap is the next big job.
 
-If Task Manager says Spotify wrote 17 GB of "I/O" today: relax. That's the
+If Task Manager says Spotify wrote 17 GB of "I/O" today: That's the
 lyrics being handed to Spotify's GPU process, not your SSD dying. The extension
 itself writes about 30 KB to disk per new song.
 
@@ -268,7 +261,4 @@ The full tour is in [LOCAL.md](LOCAL.md).
 
 ## Bugs
 
-Include the Spotify track link, which source the lyrics came from (the corner
-menu shows it), your Spotify and Spicetify versions, and how to make it happen.
-Don't paste tokens or URLs with credentials in them. A source returning nothing
-for a song usually just means it doesn't have that song.
+idk just open an issue if you care, "Claude, fix this now, make no mistakes"
