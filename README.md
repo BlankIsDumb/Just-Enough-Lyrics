@@ -35,8 +35,9 @@ fall back to minimal animation? yes, have Spotify sitting on 2nd monitor and wan
     </td>
     <td width="50%" valign="top">
       <p align="center"><img width="65%" src="docs/images/corner-menus.webp" alt="The source menu and quick settings opening from the corner buttons"></p>
-      <b>Two corner buttons.</b> Switch the source for this song, or change
-      the offset, text size and readings without opening the full settings.
+      <b>Corner buttons.</b> Switch the source for this song, nudge its timing,
+      or change the offset, text size and readings without opening the full
+      settings.
     </td>
   </tr>
   <tr>
@@ -69,7 +70,7 @@ fall back to minimal animation? yes, have Spotify sitting on 2nd monitor and wan
 
 Suggested fonts (the ones [Comfy](https://github.com/BlankIsDumb/Comfy) uses): [Nunito](https://fonts.google.com/specimen/Nunito) for Latin text, [Zen Kaku Gothic Antique](https://fonts.google.com/specimen/Zen+Kaku+Gothic+Antique) Medium for Japanese, and [SOV_monomon](https://www.f0nt.com/release/sov_monomon/) for Thai. JEL doesn't bundle fonts; your Spicetify theme should handle that.
 
-Current build: **6.0.1**. The fine print lives in [LOCAL.md](LOCAL.md)
+Current build: **6.0.2**. The fine print lives in [LOCAL.md](LOCAL.md)
 (where every setting is and what it actually does) and [VALIDATION.md](VALIDATION.md)
 (what was tested, how, and what wasn't). (obviously this part is written by claude)
 
@@ -124,8 +125,9 @@ segments per line** decides when word sync is too thin to count as word sync.
 - Context: show only the lines near the current one, or mute the rest.
   Fullscreen can fade them out by distance, like a slightly dramatic memory.
 - Dots for instrumental breaks, highlight hold across short gaps, a global delay
-  plus per-view offsets for when the lyrics and the singer disagree, and an
-  anchor for where the current line sits.
+  plus per-view offsets for when the lyrics and the singer disagree, a saved
+  offset per song for when only that one does, and an anchor for where the
+  current line sits.
 
 </details>
 
@@ -250,6 +252,8 @@ Settings open from the topbar icon. A few worth knowing:
   fetch on every song change.
 - **Timings → Lyric delay (s)** shifts lyrics in every view, and **Now Playing
   offset (s)** / **Fullscreen offset (s)** fine-tune each view. Positive means later.
+- **The clock button** in fullscreen shifts one song only, and remembers it for
+  that song and source. **Behavior → Song offsets** clears them all.
 - **Text preset → Minimal** is the cheap, calm look. Change any effect and the
   preset becomes Custom.
 - **Gap dots → Show after (s)** sets how long a pause needs to be before dots

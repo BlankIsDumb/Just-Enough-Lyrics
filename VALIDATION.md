@@ -1,5 +1,19 @@
 # Validation
 
+## 6.0.2 — 2026-12-23
+
+**Song offset** (new): a third corner button in the fullscreen viewer shifts the
+lyrics of one song from one provider, on top of the existing offsets, and
+remembers it. Behavior → Song offsets clears them all. Stored separately under
+`JustEnoughLyrics/SongOffsets`; clearing the lyrics cache keeps it.
+
+722 of 735 tests passed on macOS: the one failure is the AL02 case below, and the
+12 skipped tests are the Windows installer's. All 8 Spicy relay tests, including the
+two macOS/Linux folder checks, pass there. Bundle SHA-256
+`1CA9542C69A44070981EBDB11C7A3745906418D21DFDC4821A33ED6EB1BF0A96`, built and installed on macOS.
+Checked in Spotify by the user: the popup, and that a local file with the same title and
+artist as a Spotify track keeps its own offset.
+
 ## 6.0.1 — 2026-11-27
 
 Three fixes:

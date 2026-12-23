@@ -1,6 +1,6 @@
 # Just Enough Lyrics local build notes
 
-Current build is **6.0.1**. See [VALIDATION.md](VALIDATION.md) for
+Current build is **6.0.2**. See [VALIDATION.md](VALIDATION.md) for
 build and installation evidence.
 
 ## Where things are
@@ -15,14 +15,21 @@ spacing alone has three independent surfaces.
   across gaps" group and the minimum timed segments per line.
 - Each view groups its options under Background, Typography, Context, Scrolling,
   Gap dots, Word sync, Line sync and Conversions.
-- The lyrics page and the fullscreen view have two always-visible buttons in the
+- The lyrics page and the fullscreen view have three always-visible buttons in the
   bottom right corner. The first lists the providers that have lyrics for the
   song and switches on click; its last row, "Clear this song's cache", removes
   the song's cached lyrics from every provider and fetches them again. The
   second opens quick settings (offset, text
   size, conversions for the song's language, auto-follow, background mode) and
   a link to all settings. Quick settings write the same stored values as the
-  settings menu.
+  settings menu. The third sets the song offset.
+- The song offset shifts the lyrics of one song from one provider, in steps of
+  1 or 0.1 s or by typing seconds (down to 0.001, up to 30 either way). Positive
+  means later. It applies in every view on top of the shared and per-view
+  offsets, and is stored under `JustEnoughLyrics/SongOffsets` by the played URI
+  and provider. Local files use their own URI, which changes with their tags.
+  A dot marks the button while the song has an offset. Behavior → Song offsets
+  clears all of them; clearing the lyrics cache keeps them.
 - Every view credits the provider that answered: left of the corner buttons on
   the lyrics page and fullscreen, and on the "Lyrics" row of the Now Playing
   card. Spicy credits name the source, or link the uploader and the maker of a
