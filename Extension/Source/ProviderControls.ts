@@ -23,10 +23,11 @@ import Icons from "./LyricViews/Icons.ts";
 import { PresentationSettings, PresentationLanguages, type PresentationView } from "./PresentationSettings.ts";
 import type { HorizontalSurface } from "./HorizontalSpacing.ts";
 import { TimingSettings } from "./TimingSettings.ts";
+import { SongOffsets } from "./SongOffsets.ts";
 import { SaveTimingOffset, SaveLayoutField, SaveBackgroundField, TimingOffsetInput, PrimarySizeInput } from "./ViewSettingsControls.ts";
 import { SetupCornerControls } from "./CornerControls.ts";
 import { ApplyTextPreset, SourceCases, type RenderingProfile } from "./RenderingSettings.ts";
-import { CreateSettingsHelp, BackgroundHelp, LyricsCacheHelp } from "./SettingsHelp.ts";
+import { CreateSettingsHelp, BackgroundHelp, LyricsCacheHelp, SongOffsetsHelp } from "./SettingsHelp.ts";
 import { LyricsCacheScopes, GetLyricsCacheCounts, ClearLyricsCache, type LyricsCacheScope } from "@Spices/Spicetify/Services/Player/LyricsCache.ts";
 import { ClassicBackground, DefaultBackgrounds, type BackgroundProfile } from "./BackgroundSettings.ts";
 import { DefaultLayouts, NormalizeFontFamily, type LayoutProfile, type LayoutCategory } from "./LayoutSettings.ts";
@@ -170,6 +171,33 @@ export function OpenProviderSettings() {
     } finally {
       if (!lifetime.signal.aborted) { clearCache.disabled = false; cacheScope.disabled = false; }
     }
+  });
+  // Never natively disabled: focus must stay on the button after clearing.
+  const clearOffsets = document.createElement("button"); clearOffsets.type = "button"; clearOffsets.id = "BL-ClearSongOffsets"; clearOffsets.textContent = "Clear";
+  const offsetsRow = row(behaviorSection, "Song offsets", clearOffsets, SongOffsetsHelp, ""), offsetsLabel = offsetsRow.querySelector("label")!;
+  offsetsRow.classList.add("BL-SongOffsets");
+  // Name the button by its own text too, and keep label clicks from pressing it.
+  offsetsLabel.id = "BL-SongOffsetsLabel"; offsetsLabel.removeAttribute("for");
+  clearOffsets.setAttribute("aria-labelledby", `${clearOffsets.id} ${offsetsLabel.id}`);
+  const offsetCount = document.createElement("span"); clearOffsets.before(offsetCount);
+  let countedOffsets = -1, clearArmed = false;
+  const armClear = (armed: boolean) => { clearArmed = armed; clearOffsets.textContent = armed ? "Clear all?" : "Clear"; };
+  const syncSongOffsets = () => {
+    const count = SongOffsets.count();
+    if (count === countedOffsets) return;
+    countedOffsets = count; armClear(false);
+    offsetCount.textContent = count ? `${count} ${count === 1 ? "song" : "songs"} saved` : "None saved";
+    clearOffsets.setAttribute("aria-disabled", String(!count || SongOffsets.isReadOnly()));
+  };
+  syncSongOffsets();
+  lifetime.signal.addEventListener("abort", SongOffsets.subscribe(syncSongOffsets), { once: true });
+  listen(clearOffsets, "blur", () => armClear(false));
+  listen(clearOffsets, "click", () => {
+    if (clearOffsets.getAttribute("aria-disabled") === "true") return;
+    if (!clearArmed) { armClear(true); return; }
+    armClear(false);
+    try { SongOffsets.clear(); status.textContent = "Song offsets cleared."; }
+    catch { status.textContent = "Could not clear song offsets on this device."; }
   });
   const timingReadOnly = TimingSettings.isReadOnly(), presentationReadOnly = PresentationSettings.isReadOnly();
   const timings = sectionBlock("Timings");

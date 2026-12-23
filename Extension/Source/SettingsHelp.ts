@@ -1,6 +1,7 @@
 import { Spotify, GlobalMaid } from "@Spices/Spicetify/Services/Session.ts";
 
 export const LyricsCacheHelp = "Clears saved lyrics for one provider, or All. All also clears track details and provider cooldowns. Tokens stay saved. The current song reloads.";
+export const SongOffsetsHelp = "Clears the timing offset saved for every song. Lyrics and other offsets stay.";
 
 export const BackgroundHelp = {
   mode: "Animated moves the artwork gradient. Static draws it once. Off removes it.",

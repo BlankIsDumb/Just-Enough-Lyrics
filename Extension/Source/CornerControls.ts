@@ -2,7 +2,8 @@ import { Spotify } from "@Spices/Spicetify/Services/Session.ts";
 import { SongLyrics, SongLyricChoices, SongChanged, SongLyricsLoaded, SelectLyricsProvider, CanClearSongLyricsCache, ClearSongLyricsCache } from "@Spices/Spicetify/Services/Player/mod.ts";
 import type { Maid } from "@Universal/Modules/Maid.ts";
 import { PresentationSettings } from "./PresentationSettings.ts";
-import { TimingSettings } from "./TimingSettings.ts";
+import { TimingSettings, TimingOffsetLimit } from "./TimingSettings.ts";
+import { SongOffsets, StepSongOffset, ParseSongOffset, FormatSongOffset } from "./SongOffsets.ts";
 import { BuildProviderCredit, BuildProviderCreditDOM } from "./ProviderCredit.ts";
 import { SaveTimingOffset, SaveLayoutField, SaveBackgroundField, TimingOffsetInput, PrimarySizeInput } from "./ViewSettingsControls.ts";
 
@@ -51,11 +52,14 @@ export function SetupCornerControls(lyricsArea: HTMLElement, maid: Maid, openAll
   };
   const provider = makeMenu("Lyrics provider", '<path d="M4 5h16M4 10h16M4 15h10M4 20h10"/><path d="m17 17 2 2 3-4"/>');
   const quick = makeMenu("Quick settings", '<path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 3v6M16 9v6M10 15v6"/>');
+  const song = makeMenu("Song offset", '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');
   let active: typeof provider | undefined;
   let openLifetime: AbortController | undefined;
   let resize: ResizeObserver | undefined;
   const close = (restoreFocus = false) => {
     if (!active) return;
+    // Closing ends the edit: settle a draft while its field is still shown.
+    if (active === song) { settleDraft(); for (const step of steps) step.tooltip.hide(); }
     const previous = active; active = undefined;
     openLifetime?.abort(); resize?.disconnect();
     // Owners may remove the view's root before cleaning its child resources.
@@ -87,7 +91,8 @@ export function SetupCornerControls(lyricsArea: HTMLElement, maid: Maid, openAll
     if (active === menu) { close(); return; }
     closeActiveMenu?.(); active = menu; closeActiveMenu = close;
     if (menu === quick) syncQuick();
-    else { if (clearPhase === "idle") clearStatus.textContent = ""; updateProviders(); }
+    else if (menu === provider) { if (clearPhase === "idle") clearStatus.textContent = ""; updateProviders(); }
+    else { songMessage = ""; syncSong(); }
     placeInFullscreen(); menu.panel.showPopover(); position();
     menu.button.setAttribute("aria-expanded", "true");
     menu.tooltip.hide();
@@ -98,7 +103,9 @@ export function SetupCornerControls(lyricsArea: HTMLElement, maid: Maid, openAll
       if (!controls.contains(target) && !menu.panel.contains(target)) close();
     }, {...options, capture: true});
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); }
+      if (event.key !== "Escape") return;
+      event.preventDefault(); event.stopPropagation();
+      if (draft) { dropDraft(); syncSong(); } else close(true);
     }, {...options, capture: true});
     window.addEventListener("resize", position, options);
     document.addEventListener("scroll", event => {
@@ -111,11 +118,17 @@ export function SetupCornerControls(lyricsArea: HTMLElement, maid: Maid, openAll
   };
   listen(provider.button, "click", () => open(provider));
   listen(quick.button, "click", () => open(quick));
+  listen(song.button, "click", () => open(song));
   listen(document, "fullscreenchange", () => {
     if (!active) return;
     // Re-promote a menu opened before fullscreen, which also enters the top layer.
+    // That is not leaving the field: an open draft stays open.
+    const editing = !!draft && document.activeElement === field;
+    promoting = true;
     if (active.panel.matches(":popover-open")) active.panel.hidePopover();
     placeInFullscreen(); active.panel.showPopover(); position();
+    if (editing) field.focus();
+    promoting = false;
   });
 
   const providerList = document.createElement("div"); provider.panel.append(providerList);
@@ -257,7 +270,97 @@ export function SetupCornerControls(lyricsArea: HTMLElement, maid: Maid, openAll
     follow.checked = PresentationSettings.getLayout("FullLyrics").follow;
     setDisabled(background, readOnly); background.value = PresentationSettings.getBackground("FullLyrics").mode;
   };
-  const changed = () => { updateProviders(); if (active === quick) syncQuick(); position(); };
+
+  // The lyrics name the song, never the player: it can already be on another one.
+  type OffsetTarget = {uri: string; provider: string};
+  let target: OffsetTarget | undefined;
+  // Text typed but not saved, and the song and provider it was typed for.
+  let draft: OffsetTarget | undefined;
+  let songMessage = "", promoting = false;
+  const offsetRow = document.createElement("div"); offsetRow.className = "BL-SongOffsetRow";
+  offsetRow.setAttribute("role", "group"); offsetRow.setAttribute("aria-label", "Song offset");
+  const fieldBox = document.createElement("div"); fieldBox.className = "BL-SongOffsetField";
+  const field = document.createElement("input"); field.type = "text"; field.inputMode = "decimal"; field.autocomplete = "off";
+  field.setAttribute("aria-label", "Song offset in seconds");
+  const unit = document.createElement("span"); unit.textContent = "s"; unit.setAttribute("aria-hidden", "true");
+  fieldBox.append(field, unit);
+  const songText = document.createElement("p"); songText.className = "BL-SongOffsetText"; songText.setAttribute("role", "status");
+  const reset = document.createElement("button"); reset.type = "button"; reset.className = "BL-ResetOffset"; reset.textContent = "Reset";
+  const savedOffset = () => SongOffsets.get(target?.uri, target?.provider);
+  const saveOffset = (owner: OffsetTarget, seconds: number) => {
+    songMessage = "";
+    try { SongOffsets.set(owner.uri, owner.provider, seconds); }
+    catch { songMessage = "Could not save the offset on this device."; }
+    syncSong();
+  };
+  const dropDraft = () => { draft = undefined; songMessage = ""; field.removeAttribute("aria-invalid"); };
+  const settleDraft = () => {
+    if (!draft) return;
+    const owner = draft, seconds = ParseSongOffset(field.value);
+    dropDraft();
+    // A removed view discards its draft.
+    if (!field.isConnected) return;
+    if (seconds === undefined) { songMessage = "Invalid number discarded."; syncSong(); }
+    else saveOffset(owner, seconds);
+  };
+  const changeOffset = (next: (saved: number) => number) => {
+    settleDraft();
+    if (target) saveOffset(target, next(savedOffset()));
+    position();
+  };
+  const steps = [-1, -.1, .1, 1].map(delta => {
+    const button = document.createElement("button"); button.type = "button"; button.textContent = FormatSongOffset(delta);
+    const title = `Show lyrics ${Math.abs(delta)} s ${delta < 0 ? "earlier" : "later"}`;
+    button.setAttribute("aria-label", title);
+    listen(button, "click", () => changeOffset(saved => StepSongOffset(saved, delta)));
+    // The open popover covers everything outside itself, so its tooltips live
+    // inside. Hover only: opening the menu focuses the first button.
+    const tooltip = Spotify.Tippy(button, {...Spotify.TippyProps, content: title, trigger: "mouseenter", appendTo: () => song.panel});
+    return {button, delta, tooltip};
+  });
+  offsetRow.append(steps[0].button, steps[1].button, fieldBox, steps[2].button, steps[3].button);
+  song.panel.classList.add("BL-SongOffsetMenu"); song.panel.append(offsetRow, songText, reset);
+  listen(reset, "click", () => changeOffset(() => 0));
+  listen(field, "input", () => {
+    if (!target) return;
+    draft ??= target; songMessage = ""; field.removeAttribute("aria-invalid"); syncSong();
+  });
+  listen(field, "keydown", event => {
+    const {key, isComposing} = event as KeyboardEvent;
+    if (key !== "Enter" || isComposing || !draft) return;
+    event.preventDefault();
+    if (ParseSongOffset(field.value) !== undefined) settleDraft();
+    else {
+      field.setAttribute("aria-invalid", "true");
+      songMessage = `Enter seconds from \u2212${TimingOffsetLimit} to ${TimingOffsetLimit}.`; syncSong();
+    }
+    position();
+  });
+  listen(field, "blur", () => {
+    // Chrome also fires blur while script removes the view. A microtask lets that
+    // script finish and drop the draft, and still runs before the next click.
+    if (draft && !promoting) queueMicrotask(settleDraft);
+  });
+  const readTarget = () => {
+    const uri = SongLyrics?.Type === "Static" ? undefined : SongLyrics?.Source?.SongUri, name = SongLyrics?.Source?.Provider;
+    if (uri === target?.uri && (!uri || name === target?.provider)) return;
+    dropDraft(); target = uri && name ? {uri, provider: name} : undefined;
+  };
+  const syncSong = () => {
+    const readOnly = SongOffsets.isReadOnly(), disabled = readOnly || !target, saved = savedOffset();
+    if (!draft && field.value !== FormatSongOffset(saved)) field.value = FormatSongOffset(saved);
+    const current = draft ? ParseSongOffset(field.value) ?? saved : saved;
+    field.disabled = disabled;
+    for (const {button, delta} of steps) button.disabled = disabled || StepSongOffset(current, delta) === current;
+    reset.disabled = disabled || !current;
+    const text = readOnly ? "Song offsets require a newer version." : !target ? "No synced lyrics for this song."
+      : songMessage || (saved ? `Lyrics show ${Math.abs(saved)} s ${saved < 0 ? "earlier" : "later"}` : "No offset for this song");
+    if (songText.textContent !== text) songText.textContent = text;
+    const title = saved ? `Song offset: ${FormatSongOffset(saved)} s` : "Song offset";
+    song.button.classList.toggle("BL-HasSongOffset", !!saved);
+    song.button.setAttribute("aria-label", title); song.tooltip.setContent(title);
+  };
+  const changed = () => { updateProviders(); readTarget(); syncSong(); if (active === quick) syncQuick(); position(); };
   // Signals during clearing belong to the old lookup; only loading ends here.
   const finishLoading = () => { if (clearPhase === "loading") setClearPhase("idle"); };
   maid.Give(SongChanged.Connect(() => { finishLoading(); clearStatus.textContent = ""; changed(); }));
@@ -267,6 +370,11 @@ export function SetupCornerControls(lyricsArea: HTMLElement, maid: Maid, openAll
   maid.Give(PresentationSettings.subscribe(presentationChanged));
   maid.Give(PresentationSettings.subscribeLayout(presentationChanged));
   maid.Give(PresentationSettings.subscribeBackground(presentationChanged));
-  maid.Give(() => { close(); lifetime.abort(); controls.remove(); });
-  updateProviders();
+  maid.Give(SongOffsets.subscribe(syncSong));
+  maid.Give(() => {
+    // Removing the view never saves a draft.
+    dropDraft(); close(); lifetime.abort(); controls.remove();
+    for (const step of steps) step.tooltip.destroy();
+  });
+  updateProviders(); readTarget(); syncSong();
 }

@@ -15,6 +15,7 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
     export {OpenProviderSettings} from './Extension/Source/ProviderControls.ts';
     export {PresentationSettings} from './Extension/Source/PresentationSettings.ts';
     export {TimingSettings} from './Extension/Source/TimingSettings.ts';
+    export {SongOffsets} from './Extension/Source/SongOffsets.ts';
     export {OnProviderSettingsChanged,OnBehaviorSettingsChanged,OnRichSyncSettingsChanged,GetRichSyncSettings} from './Extension/Spices/Spicetify/Services/Player/ProviderSettings.ts';
     export {GlobalMaid} from '@Spices/Spicetify/Services/Session.ts';`, resolveDir: process.cwd() },
     bundle: true, write: false, format: 'iife', globalName: 'formModule', plugins: [{ name: 'synthetic-host', setup(b) {
@@ -40,7 +41,7 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       ['BeautifulLyrics/LyricViews',JSON.stringify({Version:1,Items:{RomanizedLanguages:{Japanese:true}}})],
     ]);
     let storageWrites=0,failStorage=false;
-    const localStorage={getItem:key=>data.get(key)??null,setItem:(key,value)=>{if(failStorage)throw Error("fixture quota failure");storageWrites++;data.set(key,value)},removeItem:key=>data.delete(key)};
+    const localStorage={getItem:key=>data.get(key)??null,setItem:(key,value)=>{if(failStorage)throw Error("fixture quota failure");storageWrites++;data.set(key,value)},removeItem:key=>{if(failStorage)throw Error("fixture quota failure");data.delete(key)}};
     const disk=new Map();
     const caches={keys:async()=>[...disk.keys()],open:async name=>{if(!disk.has(name))disk.set(name,new Map());const entries=disk.get(name);return {keys:async()=>[...entries.keys()],put:async(key,response)=>entries.set(key,await response.text()),delete:async key=>entries.delete(key)}}};
     let fixtureForm,hideCalls=0;
@@ -66,7 +67,7 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
     };
     ${result.outputFiles[0].text}
     try {
-      const {OpenProviderSettings,PresentationSettings,TimingSettings,OnProviderSettingsChanged,OnBehaviorSettingsChanged,OnRichSyncSettingsChanged,GetRichSyncSettings,GlobalMaid}=formModule;
+      const {OpenProviderSettings,PresentationSettings,TimingSettings,SongOffsets,OnProviderSettingsChanged,OnBehaviorSettingsChanged,OnRichSyncSettingsChanged,GetRichSyncSettings,GlobalMaid}=formModule;
       // Seed a canonical payload so unchanged display edits can be checked against
       // actual stored leading bytes, rather than only an absent/default store.
       PresentationSettings.saveFontFamily('sans-serif');PresentationSettings.saveFontFamily('');
@@ -207,11 +208,32 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
         const buttons=fields.querySelector(':scope > .BL-ButtonRow');if(buttons)check(buttons===fields.lastElementChild,'group buttons stay at the end');
       }
       form.querySelectorAll('details').forEach(details=>details.open=false);
+      const clearOffsets=form.querySelector('#BL-ClearSongOffsets'),offsetsRow=clearOffsets.closest('.BL-HelpRow'),offsetState=()=>[offsetsRow.querySelector(':scope > span:not(.BL-HelpDescription)').textContent,clearOffsets.textContent,clearOffsets.getAttribute('aria-disabled')].join('|');
+      const settled=()=>form.querySelector('[role=status]').textContent;
+      check(offsetsRow.previousElementSibling.contains(form.querySelector('#BL-LyricsCache'))&&clearOffsets.parentElement===offsetsRow&&!offsetsRow.querySelector('output'),'Song offsets row follows Lyrics cache');
+      check(offsetsRow.querySelector('label').textContent==='Song offsets'&&offsetsRow.querySelector('.BL-HelpButton').getAttribute('aria-label')==='Song offsets help'&&helpText('#BL-ClearSongOffsets')==='Clears the timing offset saved for every song. Lyrics and other offsets stay.','Song offsets label and help');
+      check(offsetState()==='None saved|Clear|true'&&!clearOffsets.disabled,'no saved offsets');
+      clearOffsets.focus();clearOffsets.click();check(offsetState()==='None saved|Clear|true','clear does nothing at zero');
+      SongOffsets.set('song:a','Spicy',1);SongOffsets.set('song:a','LRCLIB',2);check(offsetState()==='1 song saved|Clear|false','count is per song and live');
+      SongOffsets.set('song:b','Spicy',1);check(offsetState()==='2 songs saved|Clear|false','plural count');
+      const offsetBounds=offsetsRow.getBoundingClientRect(),countBounds=clearOffsets.previousElementSibling.getBoundingClientRect(),clearBounds=clearOffsets.getBoundingClientRect();
+      nearLayout(offsetBounds.height,56,'song offsets row height');nearLayout(offsetBounds.right-clearBounds.right,16,'clear offsets button inset');nearLayout(clearBounds.left-countBounds.right,12,'count sits beside its button');
+      offsetsRow.querySelector('label').click();check(offsetState()==='2 songs saved|Clear|false','the label does not press Clear');
+      clearOffsets.click();check(offsetState()==='2 songs saved|Clear all?|false'&&SongOffsets.count()===2,'first click asks');
+      clearOffsets.blur();check(offsetState()==='2 songs saved|Clear|false','blur cancels');
+      clearOffsets.focus();clearOffsets.click();SongOffsets.set('song:b','Spicy',3);check(clearOffsets.textContent==='Clear all?','same count keeps the question');
+      SongOffsets.set('song:c','Spicy',1);check(offsetState()==='3 songs saved|Clear|false','a changed count cancels');
+      failStorage=true;clearOffsets.click();clearOffsets.click();failStorage=false;
+      check(settled()==='Could not clear song offsets on this device.'&&offsetState()==='3 songs saved|Clear|false'&&SongOffsets.count()===3,'failed clear keeps every offset');
       const cacheScope=form.querySelector('#BL-LyricsCache'),clearCache=form.querySelector('#BL-ClearLyricsCache');
       check(cacheScope.options[0].textContent==='All (7)'&&cacheScope.options[5].textContent==='Spicy (1)','open computes disk Spicy counts and label');
       cacheScope.value='Spotify';clearCache.click();check(clearCache.disabled&&cacheScope.disabled,'clear rejects duplicate clicks');
       await frame();check(globalThis.fixtureReloads===1&&cacheScope.options[1].textContent==='Spotify (0)'&&form.querySelector('[role=status]').textContent==='Removed 1 cache entry.','provider clear refreshes counts/status and reloads once');
       cacheScope.value='All';clearCache.click();await frame();check(globalThis.fixtureReloads===2&&cacheScope.options[0].textContent==='All (0)'&&form.querySelector('[role=status]').textContent==='Removed 6 cache entries.'&&data.get('BeautifulLyricsLocal/SpicyToken')==='  fixture_original_key  ','All clears memory/metadata and preserves raw token bytes');
+      check(SongOffsets.count()===3&&SongOffsets.get('song:a','LRCLIB')===2&&offsetState()==='3 songs saved|Clear|false','clearing the lyrics cache keeps song offsets');
+      clearOffsets.focus();clearOffsets.click();clearOffsets.click();
+      check(settled()==='Song offsets cleared.'&&offsetState()==='None saved|Clear|true'&&!data.has('JustEnoughLyrics/SongOffsets')&&document.activeElement===clearOffsets,'second click clears and keeps focus');
+      check(TimingSettings.get('Shared')===.25&&TimingSettings.get('NowPlaying')===-.5&&TimingSettings.get('FullLyrics')===1,'other offsets stay');
       const background=(view,key)=>form.querySelector('#JEL-'+view+'-Background-'+key);
       const backgroundEvents=[];const stopBackground=PresentationSettings.subscribeBackground((view,fields)=>backgroundEvents.push([view,fields]));
       for(const view of ['NowPlaying','FullLyrics']) {
@@ -517,6 +539,7 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       type(spacing('Contained'),'63');await frame();check([...form.querySelectorAll('.BL-HorizontalSpacing output')].every(output=>/^Width \\d+ px \\u00b7 left gap \\d+ px \\u00b7 right gap \\d+ px(?: \\u00b7 at limit)?$/.test(output.textContent)||output.textContent==='Unavailable while the lyrics column is hidden'),'spacing readouts use rounded px or the hidden-column message');
       check([...form.querySelectorAll('.BL-HelpRow:not(.BL-HorizontalSpacing) > output')].every(output=>/^\\d+(?:\\.\\d+)? px$/.test(output.textContent)||output.textContent==='Unavailable while the lyrics column is hidden'),'size readouts use px without CSS');
       const old=form,oldPreset=wordPreset,oldBytes=JSON.stringify([...data]);help.focus();modal.querySelector('#fixture-close').click();
+      const closedOffsets=offsetState();SongOffsets.set('song:a','Spicy',1);check(offsetState()===closedOffsets,'a closed form stops following song offsets');SongOffsets.clear();
       check(PresentationSettings.getEffectiveHorizontalSpacing('Contained')===PresentationSettings.getHorizontalSpacing('Contained')&&!document.querySelector('.JEL-TypographyPreview'),'close cancels preview and removes probes');
       check(popups.every(p=>p.destroyed)&&!document.querySelector('.BL-SettingsHelpPopup'),'disconnect cleans all tooltips');
       fixtureModal.display({content:old});oldPreset.value='classic';change(oldPreset);holdWord.checked=false;change(holdWord);check(oldBytes===JSON.stringify([...data]),'reattached disposed form cannot persist, including word hold');

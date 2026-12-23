@@ -126,7 +126,7 @@ test('corner controls: native layout, menus, modal parity, keyboard, fullscreen 
         const near=(a,b,message)=>check(Math.abs(a-b)<1,message+' '+a+' / '+b);
         const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         const data=new Map(),future=${future};let failStorage=false;
-        if(future){data.set('JustEnoughLyrics/Timing',JSON.stringify({version:999}));data.set('JustEnoughLyrics/Presentation',JSON.stringify({version:999}));}
+        if(future){data.set('JustEnoughLyrics/Timing',JSON.stringify({version:999}));data.set('JustEnoughLyrics/Presentation',JSON.stringify({version:999}));data.set('JustEnoughLyrics/SongOffsets',JSON.stringify({version:999}));}
         const storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>{if(failStorage)throw Error('quota');data.set(key,value)},removeItem:key=>data.delete(key)};
         Object.defineProperty(globalThis,'localStorage',{value:storage,configurable:true});
         class Maid{items=[];Give(item){this.items.push(item);return item}Destroy(){for(const item of this.items.splice(0)){if(typeof item==='function')item();else if(item.Disconnect)item.Disconnect();else item.remove()}}}
@@ -185,7 +185,7 @@ test('corner controls: native layout, menus, modal parity, keyboard, fullscreen 
           check(!second.host.querySelector('.ViewControls,#Cinema,#Close'),'Contained has no hover controls row or its buttons');
           check(first.host.querySelector('.ViewControls #Close')&&first.host.querySelector('.ViewControls #Fullscreen'),'Fullscreen cover-art controls remain');
           for(const view of mounted){
-            check(view.buttons.length===2&&view.buttons.every(el=>el.type==='button'&&visible(el)),'two visible native buttons without hover in '+view.host.querySelector('.BeautifulLyricsPage').className);
+            check(view.buttons.length===3&&view.panels.length===3&&view.buttons.every(el=>el.type==='button'&&visible(el)),'three visible native buttons without hover in '+view.host.querySelector('.BeautifulLyricsPage').className);
             check(!view.host.querySelector('#Romanize,.BL-OptionsButton'),'old buttons gone');
             check(!view.root.closest('.ViewControls,.PlayPanel'),'corners outside hover/inactivity subtree');
             for(const old of view.host.querySelectorAll('.ViewControls')){old.style.opacity='0';old.style.display='none'}
@@ -200,7 +200,7 @@ test('corner controls: native layout, menus, modal parity, keyboard, fullscreen 
             check(getComputedStyle(view.root.querySelector('.BL-CornerCredit')).boxShadow!=='none','corner credit inset outline is visible on black');
             check(getComputedStyle(view.root).pointerEvents==='none'&&getComputedStyle(view.buttons[0]).pointerEvents==='auto','pointer-event isolation');
           }
-          const [providerButton,quickButton]=first.buttons,[provider,quick]=first.panels;
+          const [providerButton,quickButton,songButton]=first.buttons,[provider,quick,song]=first.panels;
           for(const id of ['Musixmatch','AMLL','LRCLIB','Spotify']) {
             m.SetSong(lyric(id,'Line'));check(first.root.firstElementChild.textContent===id,'plain provider credit '+id);
             near(first.root.firstElementChild.getBoundingClientRect().bottom,providerButton.getBoundingClientRect().bottom,'one-line credit bottom aligns with provider button');
@@ -219,14 +219,14 @@ test('corner controls: native layout, menus, modal parity, keyboard, fullscreen 
           for(const view of mounted) {
             const credit=view.root.firstElementChild,box=view.area.getBoundingClientRect();
             check(credit.getBoundingClientRect().height>40&&getComputedStyle(credit).textOverflow!=='ellipsis','corner wraps without truncation');
-            near(box.right-view.buttons[1].getBoundingClientRect().right,16,'long credit keeps rightmost button right inset');
+            near(box.right-view.buttons[2].getBoundingClientRect().right,16,'long credit keeps rightmost button right inset');
             for(const button of view.buttons)near(box.bottom-button.getBoundingClientRect().bottom,16,'long credit keeps button bottom inset');
           }
           m.SetSong(lyric('Musixmatch','Line',false),choices);await frame();
           check(first.area.getBoundingClientRect().top>=0&&first.area.getBoundingClientRect().bottom<=document.documentElement.clientHeight,'first lyric area fits fixture viewport');
           click(providerButton);check(shown().length===1&&provider.matches(':popover-open'),'provider opens');
           insetRows(provider);
-          check([...first.root.children].every((el,index)=>el===[first.root.querySelector('.BL-CornerCredit'),providerButton,provider,quickButton,quick][index]),'credit first, panels follow their triggers in DOM tab order');
+          check(first.root.children.length===7&&[...first.root.children].every((el,index)=>el===[first.root.querySelector('.BL-CornerCredit'),providerButton,provider,quickButton,quick,songButton,song][index]),'credit first, panels follow their triggers in DOM tab order');
           near(provider.getBoundingClientRect().right,first.root.getBoundingClientRect().right,'menu right-aligns to button row');
           near(provider.getBoundingClientRect().bottom,providerButton.getBoundingClientRect().top-8,'menu opens directly above button');
           // Reproduce an anchor just beyond the viewport bottom independently;
@@ -297,6 +297,8 @@ test('corner controls: native layout, menus, modal parity, keyboard, fullscreen 
             click(button(quick,'All settings'));await frame();check(form,'All settings still available read-only');
             check(form.querySelector('#JEL-FullLyrics-TimingOffset').disabled&&form.querySelector('#JEL-FullLyrics-Layout-primaryRatio').disabled&&form.querySelector('#JEL-FullLyrics-ConversionsEnabled').disabled,'modal read-only matches');
             check(form.querySelector('#JEL-NowPlaying-Layout-cardHeight').disabled,'card height is read-only with future presentation settings');
+            const clearOffsets=form.querySelector('#BL-ClearSongOffsets');click(clearOffsets);click(clearOffsets);
+            check(clearOffsets.getAttribute('aria-disabled')==='true'&&clearOffsets.textContent==='Clear'&&data.get('JustEnoughLyrics/SongOffsets')===JSON.stringify({version:999}),'future song offsets cannot be cleared');
           }else{
             for(let i=0;i<6;i++)click(plus(steppers[0]));check(output(steppers[0])==='0.3'&&t.get('FullLyrics')===.3,'offset rounds every step');
             click(plus(steppers[1]));check(p.getLayout('FullLyrics').primaryRatio===1.05,'size writes ratio');
@@ -344,8 +346,8 @@ test('corner controls: native layout, menus, modal parity, keyboard, fullscreen 
           modal.remove();for(const view of mounted)view.maid.Destroy();
           check(!document.querySelector('.BL-CornerControls,.BL-CornerMenu:popover-open'),'Maid removes DOM and open popovers');
           check(m.SongChanged.size===0&&m.SongLyricsLoaded.size===0,'Maid disconnects song signals');
-          check(tooltips.slice(0,4).every(t=>t.destroyed),'Maid destroys corner tooltips');
-          const writes=data.size;m.SongChanged.fire();m.SongLyricsLoaded.fire();click(first.buttons[1]);check(!shown().length&&data.size===writes,'disposed listeners cannot reopen menus');
+          check(tooltips.slice(0,14).every(t=>t.destroyed)&&tooltips.slice(0,14).filter(t=>/^Show lyrics/.test(t.content)).length===8,'Maid destroys corner and step tooltips of both views');
+          const writes=data.size;m.SongChanged.fire();m.SongLyricsLoaded.fire();first.buttons.forEach(click);check(!shown().length&&data.size===writes,'disposed listeners cannot reopen menus');
           fixtureGlobalMaid.Destroy();document.title='CORNER_CONTROLS_PASS';
         }catch(error){document.title='CORNER_CONTROLS_FAIL '+error.stack;window.fixtureReady=true}
         window.jelTestComplete(document.title);
@@ -368,6 +370,187 @@ test('corner controls: native layout, menus, modal parity, keyboard, fullscreen 
       assert.match(result,/CORNER_CONTROLS_PASS/,result);
     }
   }finally{
+    assert.ok(directory.startsWith(path.resolve(tmpdir())+path.sep)&&path.basename(directory).startsWith('jel-corners-'));
+    await rm(directory,{recursive:true,force:true,maxRetries:3});
+  }
+});
+
+test('song offset popup: steps, drafts, targets, trusted blur order, failures and teardown', {skip:!chrome}, async()=>{
+  const code=await buildCornerFixture();
+  const css=['Extension/Source/Stylings/ProviderControls.scss','Extension/Source/LyricViews/Page/style.scss'].map(file=>sass.compile(file).css).join('\n')+
+    '\n:root button:not([data-theme-exempt]):not([data-theme-plain]) { border-radius: 8px !important; }';
+  const script=`(()=>{
+    const data=new Map();let failStorage=false,writes=0;
+    Object.defineProperty(globalThis,'localStorage',{value:{getItem:key=>data.get(key)??null,setItem:(key,value)=>{if(failStorage)throw Error('quota');writes++;data.set(key,value)},removeItem:key=>{if(failStorage)throw Error('quota');writes++;data.delete(key)}},configurable:true});
+    if(location.hash==='#future')data.set('JustEnoughLyrics/SongOffsets','{"version":2}');
+    class Maid{items=[];Give(item){this.items.push(item);return item}Destroy(){for(const item of this.items.splice(0)){if(typeof item==='function')item();else if(item.Disconnect)item.Disconnect();else item.remove()}}}
+    globalThis.fixtureGlobalMaid=new Maid();
+    const tooltips=[];
+    globalThis.fixtureSpotify={TippyProps:{},PopupModal:{display(){},hide(){}},Tippy(button,props){
+      const popup={button,content:props.content,appendTo:props.appendTo,trigger:props.trigger,destroyed:false,hides:0,setContent(value){this.content=value},hide(){this.hides++},destroy(){this.destroyed=true}};
+      tooltips.push(popup);return popup;
+    }};
+    ${code}
+    const m=cornerModule,uri='spotify:track:fixture1',other='spotify:track:fixture2';
+    const lyric=(name,song,type='Line')=>({Type:type,Source:{Provider:name,...(song?{SongUri:song}:{})}});
+    const mount=()=>{
+      const host=document.createElement('div');host.className='Root__main-view';host.style.cssText='width:760px;height:360px;position:relative;container-type:size';
+      const area=document.createElement('div');area.className='Content';area.style.cssText='position:absolute;inset:0';host.append(area);document.body.append(host);
+      const maid=new Maid();m.SetupProviderControls(area,maid);
+      const root=area.querySelector('.BL-CornerControls'),buttons=[...root.querySelectorAll(':scope > button')],panels=[...root.querySelectorAll(':scope > .BL-CornerMenu')],song=panels[2];
+      const [m1,m01,p01,p1]=song.querySelectorAll('.BL-SongOffsetRow button');
+      return {host,maid,root,buttons,panels,song,m1,m01,p01,p1,button:buttons[2],field:song.querySelector('input'),text:song.querySelector('[role=status]'),reset:song.querySelector('.BL-ResetOffset')};
+    };
+    const fx=globalThis.fx={m,data,tooltips,uri,other,lyric,mount,
+      get writes(){return writes},set fail(value){failStorage=value},
+      saved:(song=uri,provider='Spicy')=>m.SongOffsets.get(song,provider),
+      // Fresh song state with the menu open; the store itself is kept real.
+      start(saved=0,song=uri,provider='Spicy'){
+        failStorage=false;m.SetSong(undefined,[]);m.SongOffsets.clear();if(saved)m.SongOffsets.set(song,provider,saved);
+        const choices=[lyric('Spicy',song),lyric('Musixmatch',song)];m.SetSong(choices.find(l=>l.Source.Provider===provider),choices,m.SongLyricsLoaded);
+        if(!fx.v.song.matches(':popover-open'))fx.v.button.click();writes=0;
+      },
+      type(text){fx.v.field.focus();fx.v.field.value=text;fx.v.field.dispatchEvent(new Event('input',{bubbles:true}))},
+      key(key){fx.v.field.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}))},
+      at(element){const r=element.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}},
+      state(){const v=fx.v;return {value:v.field.value,text:v.text.textContent,saved:fx.saved(),writes,invalid:v.field.getAttribute('aria-invalid'),open:v.song.matches(':popover-open'),focused:document.activeElement===v.field}},
+      enabled(){const v=fx.v;return [v.m1,v.m01,v.field,v.p01,v.p1,v.reset].map(el=>el.disabled?0:1).join('')}};
+    fx.v=mount();jelTestComplete('SONG_POPUP_READY');
+  })();`;
+  assert.doesNotMatch(script,/[^\x00-\x7f]/,'fixture scripts remain ASCII without a charset');
+  const directory=await mkdtemp(path.join(tmpdir(),'jel-corners-'));
+  const page=future=>'<!doctype html><style>'+css+'</style><body style="background:#000;font-family:sans-serif"><script>'+(future?'location.hash="future";':'')+script.replaceAll('</script','<\\/script')+'</script>';
+  const run=async(name,html,steps)=>{
+    const file=path.join(directory,name+'.html');await writeFile(file,html);
+    const outcome=await runFocusedFixture(chrome,file,path.join(directory,'profile-'+name),async send=>{
+      await send('Runtime.evaluate',{expression:'new Promise(resolve=>{const wait=()=>window.fx?.v?resolve():requestAnimationFrame(wait);wait()})',awaitPromise:true});
+      const run=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(expression+' '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text));return r.result.value};
+      const press=async(key,windowsVirtualKeyCode,modifiers=0)=>{for(const type of ['keyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode,modifiers})};
+      const mouse=async(type,point)=>send('Input.dispatchMouseEvent',{type,...point,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+      const click=async element=>{const point=typeof element==='string'?await run('fx.at('+element+')'):element;await mouse('mousePressed',point);await mouse('mouseReleased',point)};
+      const type=async text=>{await run('fx.v.field.focus(),fx.v.field.select()');await send('Input.insertText',{text})};
+      await steps({send,run,press,click,type,state:()=>run('fx.state()'),is:async(expected,message)=>{const state=await run('fx.state()');for(const [key,value] of Object.entries(expected))assert.deepEqual(state[key],value,message+': '+key+' '+JSON.stringify(state))}});
+    });
+    assert.equal(outcome,'SONG_POPUP_READY');
+  };
+  try {
+    await run('live',page(false),async({send,run,press,click,type,is})=>{
+      // Layout, names and tooltips.
+      await run('fx.start()');
+      assert.deepEqual(await run(`(()=>{const v=fx.v,r=el=>el.getBoundingClientRect(),row=[v.m1,v.m01,v.field.parentElement,v.p01,v.p1].map(r),panel=r(v.song),line=parseFloat(getComputedStyle(v.text).lineHeight);
+        const lines=[];for(const text of ['Lyrics show 29.999 s earlier','Enter seconds from \\u221230 to 30.','Invalid number discarded.','Could not save the offset on this device.','Song offsets require a newer version.','No synced lyrics for this song.']){const old=v.text.textContent;v.text.textContent=text;lines.push(v.text.clientHeight<line*2);v.text.textContent=old}
+        v.field.value='\\u221229.999';const fits=v.field.scrollWidth<=v.field.clientWidth;v.field.value='0';
+        return {panel:panel.width,field:row[2].width,oneRow:row.every(b=>Math.abs(b.top-row[0].top)<1&&Math.abs(b.height-32)<1),equal:[0,1,3,4].every(i=>Math.abs(row[i].width-row[0].width)<1),
+          inside:row.every(b=>b.left>=panel.left&&b.right<=panel.right),gaps:row.slice(1).every((b,i)=>b.left>row[i].right),buttons:[v.m1,v.m01,v.p01,v.p1].every(b=>b.scrollWidth<=b.clientWidth),fits,lines:lines.every(Boolean),
+          rightmost:v.root.lastElementChild===v.song&&Math.abs(r(v.button).right-r(v.root).right)<1,labels:[v.m1,v.m01,v.p01,v.p1].map(b=>b.textContent+':'+b.getAttribute('aria-label')).join('|'),
+          field:row[2].width,mode:v.field.inputMode,name:v.field.getAttribute('aria-label'),focus:document.activeElement===v.m1,
+          tips:fx.tooltips.slice(3).map(t=>t.content+':'+(t.appendTo()===v.song&&v.song.contains(t.button))).join('|'),overflow:getComputedStyle(v.song).overflow}})()`),
+      {panel:264,field:86,oneRow:true,equal:true,inside:true,gaps:true,buttons:true,fits:true,lines:true,rightmost:true,
+        labels:'\u22121:Show lyrics 1 s earlier|\u22120.1:Show lyrics 0.1 s earlier|+0.1:Show lyrics 0.1 s later|+1:Show lyrics 1 s later',
+        mode:'decimal',name:'Song offset in seconds',focus:true,
+        tips:'Show lyrics 1 s earlier:true|Show lyrics 0.1 s earlier:true|Show lyrics 0.1 s later:true|Show lyrics 1 s later:true',overflow:'visible'});
+      // Every button, with real clicks.
+      for(const [name,saved,value,text] of [['p1',1,'+1','Lyrics show 1 s later'],['p01',1.1,'+1.1','Lyrics show 1.1 s later'],['m1',.1,'+0.1','Lyrics show 0.1 s later'],['m01',0,'0','No offset for this song'],['m01',-.1,'\u22120.1','Lyrics show 0.1 s earlier'],['reset',0,'0','No offset for this song']]) {
+        await click('fx.v.'+name);await is({saved,value,text,open:true},name);
+      }
+      assert.equal(await run('fx.enabled()'),'111110','Reset is disabled at zero');
+      await run('fx.start(30)');assert.equal(await run('fx.enabled()'),'111001','plus is disabled at the upper limit');
+      await run('fx.start(-30)');assert.equal(await run('fx.enabled()'),'001111','minus is disabled at the lower limit');
+      // Enter, invalid Enter, then blur.
+      await run('fx.start()');await type('4.069');await is({saved:0,writes:0,value:'4.069'},'typing saves nothing');
+      await press('Enter',13);await is({saved:4.069,writes:1,value:'+4.069',focused:true},'Enter saves milliseconds');
+      await click('fx.v.p01');await is({saved:4.169,writes:2},'Enter then step commits once');
+      await type('1,5');await press('Enter',13);await is({saved:4.169,writes:2,value:'1,5',invalid:'true',text:'Enter seconds from \u221230 to 30.'},'invalid Enter keeps the text');
+      await run('fx.v.field.blur()');await is({saved:4.169,writes:2,value:'+4.169',invalid:null,text:'Invalid number discarded.'},'invalid blur restores');
+      await type('\u22122');await press('Tab',9);await is({saved:-2,writes:3,focused:false},'Tab away saves a valid draft');
+      // Escape belongs to the draft first, then to the menu.
+      await type('7');await press('Escape',27);await is({saved:-2,writes:3,value:'\u22122',open:true,focused:true},'Escape drops the draft only');
+      const hides=await run('fx.tooltips.slice(3,7).map(t=>t.hides)');
+      await press('Escape',27);await is({saved:-2,writes:3,open:false},'second Escape closes');
+      assert.deepEqual(await run('fx.tooltips.slice(3,7).map(t=>t.hides)'),hides.map(n=>n+1),'closing hides the step tooltips');
+      assert.equal(await run('document.activeElement===fx.v.button'),true);
+      // Target changes that arrive while the field has focus never save.
+      for(const [change,label] of [["m.SetSong(undefined,[])",'song change'],["m.SetSong(fx.lyric('Spicy',fx.other),[],m.SongLyricsLoaded)",'other song'],["m.SelectLyricsProvider('Musixmatch')",'provider switch'],["m.SetSong(fx.lyric('Spicy',fx.uri,'Static'),[],m.SongLyricsLoaded)",'static lyrics']]) {
+        await run('fx.start(1)');await type('9');await run('(()=>{const m=fx.m;'+change+'})()');
+        await is({writes:0,saved:1,invalid:null},label);assert.notEqual((await run('fx.state()')).value,'9',label);
+        await run('fx.v.field.blur()');await press('Escape',27);assert.equal(await run('fx.writes'),0,label+' then blur');
+        assert.equal(await run("fx.saved(fx.other)+fx.saved(fx.uri,'Musixmatch')"),0,label+' leaves others alone');
+      }
+      // A reload empties SongLyrics without an event, then announces the result.
+      await run('fx.start(1)');await type('9');await run("fx.m.SetSong(undefined,undefined,{fire(){}})");await is({value:'9',text:'Lyrics show 1 s later'},'pending reload keeps the draft');
+      assert.equal(await run("fx.v.button.classList.contains('BL-HasSongOffset')"),true);
+      await run("fx.m.SetSong(fx.lyric('Spicy',fx.uri),[],fx.m.SongLyricsLoaded)");await is({value:'9',writes:0},'reload to the same target keeps the draft');
+      await run("fx.m.SongOffsets.set(fx.uri,'Spicy',2)");await is({value:'9',text:'Lyrics show 2 s later'},'an update for the target keeps the draft');
+      await run("fx.m.SetSong(undefined,undefined,{fire(){}})");await press('Enter',13);await is({saved:9,value:'+9'},'a draft saves to the kept target during a reload');
+      await type('5');await run("fx.m.SetSong(fx.lyric('Musixmatch',fx.uri),[],fx.m.SongLyricsLoaded)");await is({value:'0',saved:9},'reload to another provider drops the draft');
+      assert.equal(await run("fx.saved(fx.uri,'Musixmatch')"),0);
+      // Trusted focus changes: the draft settles before the pressed control acts.
+      await run('fx.start(1)');await run("fx.log=[],fx.m.SongOffsets.subscribe(()=>fx.log.push(fx.saved()))");
+      await type('4.069');await click('fx.v.p01');await is({saved:4.169,writes:2,text:'Lyrics show 4.169 s later'},'draft then step');
+      assert.deepEqual(await run('fx.log'),[4.069,4.169],'the draft is saved once, then the step');
+      await run('fx.start(1)');await type('x');await click('fx.v.p01');await is({saved:1.1,writes:1,text:'Lyrics show 1.1 s later'},'invalid draft then step');
+      await run('fx.start()');assert.equal(await run('fx.enabled()'),'111110');await type('4');assert.equal(await run('fx.enabled()'),'111111','a valid draft enables Reset');
+      await click('fx.v.reset');await is({saved:0,writes:2,value:'0'},'draft then Reset');
+      await run('fx.start(30)');await type('4');assert.equal(await run('fx.enabled()'),'111111','a valid draft enables plus');
+      await click('fx.v.p1');await is({saved:5,writes:2},'draft then step at the old limit');
+      await run('fx.start(30)');await type('x');assert.equal(await run('fx.enabled()'),'111001','an invalid draft uses the saved value');
+      await run('fx.start(1)');await type('4');await run("fx.fail=true;fx.v.field.addEventListener('blur',()=>setTimeout(()=>{fx.blurText=fx.v.text.textContent;fx.fail=false}),{once:true})");
+      const step=await run('fx.at(fx.v.p01)');
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',...step,button:'left',buttons:1,clickCount:1});await run('new Promise(resolve=>setTimeout(resolve,20))');
+      assert.deepEqual(await run('fx.at(fx.v.p01)'),step,'a new message does not move the pressed button');
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',...step,button:'left',buttons:0,clickCount:1});
+      assert.equal(await run('fx.blurText'),'Could not save the offset on this device.');await is({saved:1.1,writes:1,text:'Lyrics show 1.1 s later'},'failed draft then step uses the saved value');
+      await run('fx.start(1)');await run('fx.fail=true');await click('fx.v.p01');await is({saved:1,value:'+1',text:'Could not save the offset on this device.'},'failed step');
+      await type('3');await press('Enter',13);await is({saved:1,value:'+1',text:'Could not save the offset on this device.'},'failed Enter');await run('fx.fail=false');
+      // Another corner menu, and a click outside whose own action changes song.
+      await run('fx.start(1)');await type('6');await click('fx.v.buttons[1]');await is({saved:6,writes:1,open:false},'draft then another menu');
+      assert.equal(await run("fx.v.panels[1].matches(':popover-open')"),true);
+      await run('fx.start(1)');await type('8');await run("window.addEventListener('click',()=>fx.m.SetSong(fx.lyric('Spicy',fx.other),[],fx.m.SongLyricsLoaded),{once:true,capture:true})");
+      await click({x:20,y:20});await is({saved:8,writes:1,open:false},'draft then outside click that changes the song');assert.equal(await run('fx.saved(fx.other)'),0);
+      await run('fx.start(1)');await type('8');await run('fx.v.button.click()');await is({saved:8,writes:1,open:false},'closing by script settles once');
+      // The corner button stays right while the menu is closed.
+      const corner=()=>run("(()=>{const v=fx.v,b=v.button,box=b.getBoundingClientRect();return [b.getAttribute('aria-label'),fx.tooltips[2].content,b.classList.contains('BL-HasSongOffset'),getComputedStyle(b,'::after').content!=='none',box.width,box.height].join()})()");
+      const plain='Song offset,Song offset,false,false,40,40';
+      assert.equal(await corner(),'Song offset: +8 s,Song offset: +8 s,true,true,40,40');
+      await run("fx.m.SelectLyricsProvider('Musixmatch')");assert.equal(await corner(),plain);
+      await run("fx.m.SongOffsets.set(fx.uri,'Musixmatch',-.2)");assert.equal(await corner(),'Song offset: \u22120.2 s,Song offset: \u22120.2 s,true,true,40,40');
+      await run("fx.m.SetSong(fx.lyric('Musixmatch',fx.other),[])");assert.equal(await corner(),plain);
+      await run("fx.m.SetSong(fx.lyric('Musixmatch',fx.uri),[],fx.m.SongLyricsLoaded)");assert.match(await corner(),/^Song offset: /);
+      await run('fx.m.SongOffsets.clear()');assert.equal(await corner(),plain);
+      // No target: the menu still opens.
+      for(const lyrics of ['undefined',"fx.lyric('Spicy',fx.uri,'Static')","fx.lyric('Spicy')"]) {
+        await run('fx.m.SetSong('+lyrics+',[])');await run('fx.v.button.click()');
+        await is({open:true,text:'No synced lyrics for this song.',value:'0'},lyrics);assert.equal(await run('fx.enabled()'),'000000',lyrics);
+        await press('Escape',27);await is({open:false},lyrics);
+      }
+      // Native fullscreen re-promotes the popover without ending the draft.
+      await run('fx.start(1)');await type('5');
+      await send('Runtime.evaluate',{expression:'fx.v.host.requestFullscreen()',userGesture:true,awaitPromise:true});await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      assert.equal(await run('document.fullscreenElement===fx.v.host&&fx.tooltips.slice(3,7).every(t=>document.fullscreenElement.contains(t.appendTo()))'),true);
+      await is({open:true,value:'5',writes:0,focused:true},'fullscreen keeps the draft');
+      await run('document.exitFullscreen()');await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');await is({open:true,value:'5',writes:0,focused:true},'leaving fullscreen keeps the draft');
+      // A narrower fullscreen element makes the open panel move in the DOM.
+      await run("void document.body.append(Object.assign(document.createElement('div'),{id:'narrow'}))");
+      await send('Runtime.evaluate',{expression:"document.querySelector('#narrow').requestFullscreen()",userGesture:true,awaitPromise:true});await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      assert.equal(await run("fx.v.song.parentElement.id"),'narrow');await is({open:true,saved:5,writes:1},'the browser leaves a field outside the fullscreen element, which saves once');
+      await type('6');
+      await run('document.exitFullscreen()');await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');await is({open:true,value:'6',saved:5,writes:1,focused:true},'moving the open panel back keeps the draft');
+      assert.equal(await run('fx.v.button.nextElementSibling===fx.v.song'),true);
+      // Teardown drops a draft, also when the owner removes the DOM first.
+      for(const teardown of ['fx.v.maid.Destroy()','fx.v.host.remove(),fx.v.maid.Destroy()']) {
+        await run('fx.start(1)');await type('5');const first=await run('fx.tooltips.length-7');
+        await run('void('+teardown+')');await run('new Promise(resolve=>setTimeout(resolve,20))');
+        assert.deepEqual(await run('[fx.writes,fx.saved(),fx.v.root.isConnected,fx.tooltips.slice('+first+').every(t=>t.destroyed),fx.m.SongChanged.size,fx.m.SongLyricsLoaded.size]'),[0,1,false,true,0,0],teardown);
+        await run("(()=>{const text=fx.v.text.textContent;fx.m.SongOffsets.set(fx.uri,'Spicy',2);fx.v.p1.click();if(fx.v.text.textContent!==text||fx.saved()!==2)throw Error('a removed view still reacts')})()");
+        await run('void(fx.v=fx.mount())');
+      }
+    });
+    await run('future',page(true),async({run,is})=>{
+      await run("fx.m.SetSong(fx.lyric('Spicy',fx.uri),[],fx.m.SongLyricsLoaded);fx.v.button.click()");
+      await is({open:true,text:'Song offsets require a newer version.',value:'0'},'read-only');assert.equal(await run('fx.enabled()'),'000000');
+      assert.equal(await run("fx.data.get('JustEnoughLyrics/SongOffsets')"),'{"version":2}');
+    });
+  } finally {
     assert.ok(directory.startsWith(path.resolve(tmpdir())+path.sep)&&path.basename(directory).startsWith('jel-corners-'));
     await rm(directory,{recursive:true,force:true,maxRetries:3});
   }

@@ -15,6 +15,7 @@ import { TransportTime, type TimelineInterval } from "./LyricTimeline.ts"
 import { ResolveDetail } from "./RenderProjection.ts"
 import { PlayerLyricClock, type LyricClock } from "./LyricClock.ts"
 import { TimingSettings } from "../TimingSettings.ts"
+import { SongOffsets } from "../SongOffsets.ts"
 import { PresentationSettings, type PresentationView } from "../PresentationSettings.ts"
 import { ContextOpacity } from "../ContextAppearance.ts"
 import { AnnotationService, VoiceLanguage } from "./AnnotationService.ts"
@@ -160,8 +161,11 @@ export default class LyricsRenderer implements Giveable {
                 spacing:()=>PresentationSettings.getEffectiveHorizontalSpacing(surface),
                 followLead:()=>AutoLeadActive(view, PresentationSettings.getLayout(view)) ? 1 : 0,
                 navigationTargets:()=> { const [start,end]=context.getNavigationSpan();return sourceSlots.slice(start,end+1).map(slot=>slot.element) } }))
-        const offsets = () => [TimingSettings.get("Shared"), TimingSettings.get(view)] as const
-        let effectiveOffset = TimingSettings.get("Shared") + TimingSettings.get(view)
+        // The player can already be on another song, so identify it by the lyrics.
+        const songSource = sourceLyrics.Source
+        const offsets = () => [TimingSettings.get("Shared"), TimingSettings.get(view) + SongOffsets.get(songSource?.SongUri, songSource?.Provider)] as const
+        const totalOffset = () => { const [shared, own] = offsets(); return shared + own }
+        let effectiveOffset = totalOffset()
         const lyricTime = () => clock.now() - effectiveOffset
         const context = new LyricContext(lyricDocument.groups.length, lyricDocument.groups.map(group => Math.min(...group.voices.map(voice => voice.start))),
             lyricDocument.groups.flatMap((group,index)=>group.voices.map(voice=>({index,start:voice.start,end:voice.end}))))
@@ -298,12 +302,15 @@ export default class LyricsRenderer implements Giveable {
             subscribeClock = () => this.Maid.Give(clock.subscribe(update), "Clock")
             subscribeClock()
             snapClock = () => update(0, true, true)
-            this.Maid.Give(TimingSettings.subscribe(scopes => {
-                if (!scopes.includes("Shared") && !scopes.includes(view)) return
-                const nextOffset = TimingSettings.get("Shared") + TimingSettings.get(view)
+            const refreshOffset = () => {
+                const nextOffset = totalOffset()
                 if (nextOffset === effectiveOffset) return
                 effectiveOffset = nextOffset; update(0, true)
+            }
+            this.Maid.Give(TimingSettings.subscribe(scopes => {
+                if (scopes.includes("Shared") || scopes.includes(view)) refreshOffset()
             }))
+            this.Maid.Give(SongOffsets.subscribe(refreshOffset))
             this.Maid.Give(OnPreRender(() => update(1 / 60, true)), "InitialClockUpdate")
             for (const [index, group] of vocalGroups.entries()) {
                 const navigate = () => {

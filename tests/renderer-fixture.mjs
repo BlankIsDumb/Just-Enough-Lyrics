@@ -10,7 +10,7 @@ export async function buildVocalFixture(baselineRoot, includeScroller = false, r
   const result = await build({ stdin: { contents: `
     ${includeScroller ? "export {LyricsScroller} from './Extension/Source/Modules/LyricsRenderer/LyricsScroller.ts';" : ''}
     ${includeLayout ? "export * from './Extension/Source/LayoutSettings.ts';export {PresentationSettings} from './Extension/Source/PresentationSettings.ts';export * from './Extension/Source/Modules/LyricsRenderer/TypographyPreview.ts';" : ''}
-    ${includeRenderer ? "export {default as LyricsRenderer} from './Extension/Source/Modules/LyricsRenderer.ts';" : ''}
+    ${includeRenderer ? "export {default as LyricsRenderer} from './Extension/Source/Modules/LyricsRenderer.ts';export {TimingSettings} from './Extension/Source/TimingSettings.ts';export {SongOffsets} from './Extension/Source/SongOffsets.ts';" : ''}
     ${includeCard ? "export {default as CardView} from './Extension/Source/LyricViews/Card/mod.ts';export {Store} from './Extension/Source/LyricViews/Shared.ts';export {SetSong} from '@Spices/Spicetify/Services/Player/mod.ts';" : ''}
     export {VocalController} from './Extension/Source/Modules/LyricsRenderer/VocalController.ts';
     export {CueController} from './Extension/Source/Modules/LyricsRenderer/CueController.ts';

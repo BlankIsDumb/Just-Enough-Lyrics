@@ -12,6 +12,7 @@ export async function buildCornerFixture(withModal = true) {
     export * from './Extension/Source/ViewSettingsControls.ts';
     export * from './Extension/Source/PresentationSettings.ts';
     export * from './Extension/Source/TimingSettings.ts';
+    export * from './Extension/Source/SongOffsets.ts';
     export * from '@Spices/Spicetify/Services/Player/mod.ts';
     ${withModal ? "export {SetupProviderControls,OpenProviderSettings} from './Extension/Source/ProviderControls.ts';" : ''}
   `, resolveDir: root}, bundle: true, write: false, format: 'iife', globalName: 'cornerModule',

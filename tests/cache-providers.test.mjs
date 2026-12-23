@@ -69,7 +69,7 @@ test('canonical alias lookups keep the generation captured before clear',async()
  const began=new Promise(resolve=>{begin=resolve});
  globalThis.spotifyRequest=async()=>{calls++;if(calls===1){begin();return new Promise((_,fail)=>{reject=fail})}return spotifyBody};
  const lookup=p.FetchLyricLookup(track,3,()=>true,'','spotify:track:'+alias);await began;await p.ClearLyricsCache('Spotify',()=>{});reject({status:404});
- const result=await lookup;assert.equal(result.Candidates[0].Source.TrackId,alias);assert.equal(calls,2);assert.equal((await p.GetLyricsCacheCounts()).Spotify,0);
+ const result=await lookup;assert.equal(result.Candidates[0].Source.TrackId,alias);assert.equal(result.Candidates[0].Source.SongUri,track.uri);assert.equal(calls,2);assert.equal((await p.GetLyricsCacheCounts()).Spotify,0);
 });
 
 test('an empty-ISRC ID mismatch stays non-cacheable until metadata can establish the recording',async()=>{
@@ -136,4 +136,18 @@ test('ClearTrackLyricsCache removes only this song from every provider store, re
  assert.deepEqual(await p.ClearTrackLyricsCache(local,undefined,()=>reloads++),{removed:1,failed:false});assert.equal(reloads,2);
  const deleted=caches.operations.slice(before).filter(([op])=>op==='delete');
  assert.deepEqual(deleted,[['delete','BeautifulLyricsLocal_LRCLIB',new URL('/'+encodeURIComponent(local),'https://fixture.test').href]]);
+});
+
+test('lyrics carry the played URI, including a local file through LRCLIB and compensated copies',async()=>{
+ const uri='spotify:local:artist:album:100%25+title:3',local={uri,name:'title',artists:[{name:'artist'}],album:{name:'album'}};
+ const p=await setup({Spotify:false,Musixmatch:false,AMLL:false,LRCLIB:true,Spicy:false});
+ globalThis.fetch=async()=>Response.json({syncedLyrics:'[00:00.00]one\n[00:01.00]two'});
+ const [lyrics]=(await p.FetchLyricLookup(local,3,()=>true)).Candidates;
+ assert.equal(lyrics.Source.Provider,'LRCLIB');assert.equal(lyrics.Source.SongUri,uri);
+ const {SelectCompensatedLyrics}=await (await compileFixture("export * from './Extension/Source/Modules/RichSyncCompensation.ts';"))();
+ // Two words make this a word source below the segment minimum, so it is projected.
+ const syllable=(Text,StartTime)=>({Text,StartTime,EndTime:StartTime+.4,IsPartOfWord:false});
+ const word={Type:'Syllable',StartTime:0,EndTime:1,Source:{...lyrics.Source,HasWordSync:true},Content:[{Type:'Vocal',OppositeAligned:false,Lead:{StartTime:0,EndTime:1,Syllables:[syllable('a',0),syllable('b',.5)]}}]};
+ const projected=SelectCompensatedLyrics([word],{holdSeconds:0,minimumSegmentsPerLine:9,holdWordSync:false});
+ assert.notEqual(projected,word);assert.equal(projected.Source.HasWordSync,false);assert.equal(projected.Source.SongUri,uri);
 });

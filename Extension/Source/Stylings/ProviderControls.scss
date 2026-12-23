@@ -101,6 +101,12 @@
     label { flex: 0 1 auto; min-width: 0; }
     > input, > select { margin-left: auto; }
     > input[type="text"] { min-width: 0; width: 50%; }
+    &.BL-SongOffsets {
+      > span:not(.BL-HelpDescription) { margin-left: auto; font-size: 14px; color: var(--spice-subtext, #bbb); }
+      > button:not(.BL-HelpButton) { flex: 0 0 auto; }
+      > button[aria-disabled="true"] { opacity: .5; cursor: default; }
+      label { cursor: default; }
+    }
     // Keep label + help together; only the number consumes the remaining space.
     // Credentials use the second line for their full-width input instead.
     &:has(> output), &.BL-TokenTile {
@@ -263,6 +269,20 @@
     cursor: pointer;
     pointer-events: auto;
     svg { width: 16px; height: 16px; }
+    // Absolute, so the mark for a saved song offset never changes the button's size.
+    &.BL-HasSongOffset {
+      position: relative;
+      &::after {
+        content: "";
+        position: absolute;
+        top: 7px;
+        right: 7px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--spice-button-active, #1ed760);
+      }
+    }
     &:focus-visible { outline: 2px solid var(--spice-button-active, #fff); outline-offset: 2px; }
   }
 }
@@ -282,7 +302,7 @@
   // Host display resets must not expose closed popovers or their tab stops.
   &:not(:popover-open) { display: none; }
   h3 { margin: 0; padding: 10px 8px; font-size: 14px; font-weight: 700; text-align: left; }
-  .BL-QuickRow, .BL-ProviderChoice, .BL-AllSettings, .BL-ClearSong {
+  .BL-QuickRow, .BL-ProviderChoice, .BL-AllSettings, .BL-ClearSong, .BL-ResetOffset {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -297,7 +317,7 @@
     font-weight: 600;
   }
   // Inset rows leave room for theme-defined button corners and selection tints.
-  .BL-ProviderChoice, .BL-AllSettings, .BL-ClearSong {
+  .BL-ProviderChoice, .BL-AllSettings, .BL-ClearSong, .BL-ResetOffset {
     background: transparent;
     text-align: left;
     &:hover:not(:disabled), &[aria-pressed="true"] { background: rgba(255,255,255,.07); }
@@ -316,6 +336,28 @@
   }
   .BL-QuickRow[aria-disabled="true"], .BL-QuickRow.BL-QuickDisabled, button:disabled { opacity: .5; cursor: default; }
   .BL-ClearSong[aria-disabled="true"] { opacity: .5; cursor: default; }
+  &.BL-SongOffsetMenu {
+    width: 264px;
+    // Step tooltips are inside this panel and must not be clipped by it.
+    &:popover-open { overflow: visible; }
+  }
+  .BL-SongOffsetRow {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    button { flex: 1 1 0; min-width: 0; padding: 0; font-size: 13px; white-space: nowrap; }
+  }
+  .BL-SongOffsetField {
+    position: relative;
+    flex: 0 0 86px;
+    input { width: 100%; padding: 0 20px 0 8px; text-align: center; font-variant-numeric: tabular-nums; }
+    input[aria-invalid="true"] { border-color: var(--spice-notification-error, #e22134); }
+    input:disabled { opacity: .5; }
+    span { position: absolute; top: 0; right: 9px; line-height: 32px; pointer-events: none; color: var(--spice-subtext, #bbb); }
+  }
+  // Always filled, so changing it never moves the buttons under the pointer.
+  p.BL-SongOffsetText[role="status"] { position: static; padding: 4px 8px; background: none; }
 }
 // Spotify's native title-bar drag surface overlaps the injected right-side
 // buttons. Mark each wrapper and descendant explicitly, independent of load order.

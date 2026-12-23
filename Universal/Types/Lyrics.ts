@@ -74,6 +74,7 @@ export type Lyrics = (StaticSyncedLyrics | LineSyncedLyrics | SyllableSyncedLyri
 	Source?: {
 		Provider: string; TrackId: string; UniqueTimings: number; CacheKey: string; HasWordSync?: boolean;
 		RichSyncHoldSeconds?: number;
+		SongUri?: string; // The played URI; TrackId can be a canonical alias.
 		Candidates: { Provider: string; TrackId: string; UniqueTimings: number; Type?: "Syllable" | "Line" | "Static" }[];
 		Warnings: string[];
 	};

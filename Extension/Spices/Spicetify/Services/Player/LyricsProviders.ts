@@ -121,7 +121,7 @@ export async function FetchLyricLookup(track: Parameters<typeof FetchMusixmatchL
   const enabled = outcomes.filter(o => o.State !== 'disabled');
   const error = enabled.length && enabled.every(o => o.State === 'failed') ? warnings.join('; ') : undefined;
   const summaries = chosen.map(c=>({Provider:c.provider,TrackId:c.trackId,UniqueTimings:c.timings,Type:c.lyrics.Type}));
-  const lyrics = chosen.map(c=>({...c.lyrics,Source:{Provider:c.provider,TrackId:c.trackId,UniqueTimings:c.timings,HasWordSync:hasWordTiming(c.lyrics),
+  const lyrics = chosen.map(c=>({...c.lyrics,Source:{Provider:c.provider,TrackId:c.trackId,SongUri:track.uri,UniqueTimings:c.timings,HasWordSync:hasWordTiming(c.lyrics),
     CacheKey:`${c.provider}-${c.trackId}-${lyricFingerprint(c.lyrics)}`,Candidates:summaries,Warnings:warnings}}));
   return { Candidates: lyrics as ProviderLyrics[], Outcomes: outcomes, Error: error };
 }
