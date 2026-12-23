@@ -120,9 +120,14 @@ export function FetchMusixmatchLyrics(track: { uri: string; name: string; artist
     const plain = calls?.['track.lyrics.get']?.message;
     // lyrics.get access denial is a provider failure, never an absent lyric.
     if (plain && [401,402,403,429].includes(plain.header?.status_code)) fail(plain.header.status_code);
+    // One malformed segment makes the word sync unusable, not the line sync or
+    // plain text in the same response. Without those it stays a failure.
+    let richError: unknown;
     if (rich?.header?.status_code === 200 && rich.body?.richsync?.richsync_body) {
-      const converted = convertRichsync(JSON.parse(rich.body.richsync.richsync_body));
-      if (converted) return converted as ProviderLyrics;
+      try {
+        const converted = convertRichsync(JSON.parse(rich.body.richsync.richsync_body));
+        if (converted) return converted as ProviderLyrics;
+      } catch (error) { richError = error; }
     }
     // Preserve rich/subtitle access handling on the existing fallback path.
     for (const call of [rich, subtitles]) {
@@ -130,6 +135,7 @@ export function FetchMusixmatchLyrics(track: { uri: string; name: string; artist
     }
     const transient = [rich, subtitles, plain].some(call => call && ![200, 404].includes(call.header?.status_code));
     const fallback = (lyrics: ProviderLyrics | undefined) => {
+      if (!lyrics && richError) throw richError;
       if (transient) {
         if (!lyrics) throw new Error('Musixmatch timing temporarily unavailable');
         transientFallbacks.add(lyrics);

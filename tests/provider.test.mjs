@@ -35,6 +35,20 @@ test('richsync paywall/access denial is surfaced rather than hidden',async()=>{
   const provider=await setup(async()=>response(body));
   await assert.rejects(provider.FetchMusixmatchLyrics(track,3,()=>true),/402/);
 });
+test('one malformed richsync segment falls back to the line sync or text of the same response',async()=>{
+  let calls=0;
+  // The second segment ends after its line.
+  const broken=()=>{const body=structuredClone(richBody);body.macro_calls['track.richsync.get']=response({richsync:{richsync_body:JSON.stringify([{ts:0,te:2,l:[{c:'one',o:0},{c:'two',o:3}]}])}});return body;};
+  const lookup=async body=>(await setup(async()=>{calls++;return response(body);})).FetchMusixmatchLyrics(track,3,()=>true);
+  const synced=broken();synced.macro_calls['track.subtitles.get']=response({subtitle_list:[{subtitle:{subtitle_body:JSON.stringify([{text:'one two',time:{total:0}}])}}]});
+  const line=await lookup(synced);assert.equal(line.Type,'Line');assert.equal(line.Content.length,1);
+  const plain=broken();plain.macro_calls['track.lyrics.get']=response({lyrics:{lyrics_body:'One'}});
+  assert.equal((await lookup(plain)).Type,'Static');
+  await assert.rejects(lookup(broken()),/Invalid Musixmatch richsync segment/,'nothing usable stays a failure');
+  const denied=broken();denied.macro_calls['track.subtitles.get']={message:{header:{status_code:402}}};
+  await assert.rejects(lookup(denied),/402/);
+  assert.equal(calls,4,'one request each');
+});
 test('stale songs never call the provider',async()=>{
   const provider=await setup(async()=>{throw new Error('must not fetch');});
   await assert.rejects(provider.FetchMusixmatchLyrics(track,3,()=>false),/Track changed/);
