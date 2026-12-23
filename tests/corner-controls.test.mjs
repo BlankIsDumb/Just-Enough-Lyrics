@@ -463,10 +463,17 @@ test('song offset popup: steps, drafts, targets, trusted blur order, failures an
       await type('1,5');await press('Enter',13);await is({saved:4.169,writes:2,value:'1,5',invalid:'true',text:'Enter seconds from \u221230 to 30.'},'invalid Enter keeps the text');
       await run('fx.v.field.blur()');await is({saved:4.169,writes:2,value:'+4.169',invalid:null,text:'Invalid number discarded.'},'invalid blur restores');
       await type('\u22122');await press('Tab',9);await is({saved:-2,writes:3,focused:false},'Tab away saves a valid draft');
+      // Clicking in replaces the saved value; a second click only moves the caret.
+      const insert=text=>send('Input.insertText',{text});
+      await run("fx.start(.2),fx.v.m1.focus()");await click('fx.v.field');await insert('4');await is({value:'4',writes:0},'click then type replaces');
+      await press('Enter',13);await insert('5');await press('Enter',13);await is({saved:5,writes:2},'typing after Enter replaces');
+      await run('fx.v.m1.focus()');await click('fx.v.field');await click('fx.v.field');
+      assert.equal(await run('fx.v.field.selectionStart===fx.v.field.selectionEnd'),true,'second click places the caret');
+      await run('fx.start(-2)');
       // Escape belongs to the draft first, then to the menu.
-      await type('7');await press('Escape',27);await is({saved:-2,writes:3,value:'\u22122',open:true,focused:true},'Escape drops the draft only');
+      await type('7');await press('Escape',27);await is({saved:-2,writes:0,value:'\u22122',open:true,focused:true},'Escape drops the draft only');
       const hides=await run('fx.tooltips.slice(3,7).map(t=>t.hides)');
-      await press('Escape',27);await is({saved:-2,writes:3,open:false},'second Escape closes');
+      await press('Escape',27);await is({saved:-2,writes:0,open:false},'second Escape closes');
       assert.deepEqual(await run('fx.tooltips.slice(3,7).map(t=>t.hides)'),hides.map(n=>n+1),'closing hides the step tooltips');
       assert.equal(await run('document.activeElement===fx.v.button'),true);
       // Target changes that arrive while the field has focus never save.
@@ -483,7 +490,8 @@ test('song offset popup: steps, drafts, targets, trusted blur order, failures an
       await run("fx.m.SongOffsets.set(fx.uri,'Spicy',2)");await is({value:'9',text:'Lyrics show 2 s later'},'an update for the target keeps the draft');
       await run("fx.m.SetSong(undefined,undefined,{fire(){}})");await press('Enter',13);await is({saved:9,value:'+9'},'a draft saves to the kept target during a reload');
       await type('5');await run("fx.m.SetSong(fx.lyric('Musixmatch',fx.uri),[],fx.m.SongLyricsLoaded)");await is({value:'0',saved:9},'reload to another provider drops the draft');
-      assert.equal(await run("fx.saved(fx.uri,'Musixmatch')"),0);
+      await insert('25');await press('Tab',9);
+      assert.equal(await run("fx.saved(fx.uri,'Musixmatch')"),0,'the rest of the typing never reaches the new provider');
       // Trusted focus changes: the draft settles before the pressed control acts.
       await run('fx.start(1)');await run("fx.log=[],fx.m.SongOffsets.subscribe(()=>fx.log.push(fx.saved()))");
       await type('4.069');await click('fx.v.p01');await is({saved:4.169,writes:2,text:'Lyrics show 4.169 s later'},'draft then step');
@@ -537,7 +545,7 @@ test('song offset popup: steps, drafts, targets, trusted blur order, failures an
       await run('document.exitFullscreen()');await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');await is({open:true,value:'6',saved:5,writes:1,focused:true},'moving the open panel back keeps the draft');
       assert.equal(await run('fx.v.button.nextElementSibling===fx.v.song'),true);
       // Teardown drops a draft, also when the owner removes the DOM first.
-      for(const teardown of ['fx.v.maid.Destroy()','fx.v.host.remove(),fx.v.maid.Destroy()']) {
+      for(const teardown of ['fx.v.maid.Destroy()','fx.v.host.remove(),fx.v.maid.Destroy()','(fx.v.host.remove(),setTimeout(()=>fx.v.maid.Destroy(),5))']) {
         await run('fx.start(1)');await type('5');const first=await run('fx.tooltips.length-7');
         await run('void('+teardown+')');await run('new Promise(resolve=>setTimeout(resolve,20))');
         assert.deepEqual(await run('[fx.writes,fx.saved(),fx.v.root.isConnected,fx.tooltips.slice('+first+').every(t=>t.destroyed),fx.m.SongChanged.size,fx.m.SongLyricsLoaded.size]'),[0,1,false,true,0,0],teardown);

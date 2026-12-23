@@ -192,8 +192,10 @@ export function OpenProviderSettings() {
   syncSongOffsets();
   lifetime.signal.addEventListener("abort", SongOffsets.subscribe(syncSongOffsets), { once: true });
   listen(clearOffsets, "blur", () => armClear(false));
-  listen(clearOffsets, "click", () => {
-    if (clearOffsets.getAttribute("aria-disabled") === "true") return;
+  // A double click or a held Enter must not answer its own question.
+  listen(clearOffsets, "keydown", event => { if ((event as KeyboardEvent).repeat) event.preventDefault(); });
+  listen(clearOffsets, "click", event => {
+    if (clearOffsets.getAttribute("aria-disabled") === "true" || (event as MouseEvent).detail > 1) return;
     if (!clearArmed) { armClear(true); return; }
     armClear(false);
     try { SongOffsets.clear(); status.textContent = "Song offsets cleared."; }

@@ -321,6 +321,11 @@ export function SetupCornerControls(lyricsArea: HTMLElement, maid: Maid, openAll
   offsetRow.append(steps[0].button, steps[1].button, fieldBox, steps[2].button, steps[3].button);
   song.panel.classList.add("BL-SongOffsetMenu"); song.panel.append(offsetRow, songText, reset);
   listen(reset, "click", () => changeOffset(() => 0));
+  // Clicking into the field selects it, so typing replaces the saved value. A
+  // second click places the caret as usual.
+  let entering = false;
+  listen(field, "pointerdown", () => { entering = document.activeElement !== field; });
+  listen(field, "click", () => { if (entering && !draft && field.selectionStart === field.selectionEnd) field.select(); entering = false; });
   listen(field, "input", () => {
     if (!target) return;
     draft ??= target; songMessage = ""; field.removeAttribute("aria-invalid"); syncSong();
@@ -329,7 +334,7 @@ export function SetupCornerControls(lyricsArea: HTMLElement, maid: Maid, openAll
     const {key, isComposing} = event as KeyboardEvent;
     if (key !== "Enter" || isComposing || !draft) return;
     event.preventDefault();
-    if (ParseSongOffset(field.value) !== undefined) settleDraft();
+    if (ParseSongOffset(field.value) !== undefined) { settleDraft(); field.select(); }
     else {
       field.setAttribute("aria-invalid", "true");
       songMessage = `Enter seconds from \u2212${TimingOffsetLimit} to ${TimingOffsetLimit}.`; syncSong();
@@ -344,7 +349,10 @@ export function SetupCornerControls(lyricsArea: HTMLElement, maid: Maid, openAll
   const readTarget = () => {
     const uri = SongLyrics?.Type === "Static" ? undefined : SongLyrics?.Source?.SongUri, name = SongLyrics?.Source?.Provider;
     if (uri === target?.uri && (!uri || name === target?.provider)) return;
+    const editing = !!draft;
     dropDraft(); target = uri && name ? {uri, provider: name} : undefined;
+    // The rest of a number being typed must not start a draft for the new target.
+    if (editing) field.blur();
   };
   const syncSong = () => {
     const readOnly = SongOffsets.isReadOnly(), disabled = readOnly || !target, saved = savedOffset();

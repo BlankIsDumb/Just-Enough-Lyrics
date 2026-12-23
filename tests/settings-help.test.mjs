@@ -220,6 +220,8 @@ test('immediate settings preserve four text cases/universal cues and abort on cl
       nearLayout(offsetBounds.height,56,'song offsets row height');nearLayout(offsetBounds.right-clearBounds.right,16,'clear offsets button inset');nearLayout(clearBounds.left-countBounds.right,12,'count sits beside its button');
       offsetsRow.querySelector('label').click();check(offsetState()==='2 songs saved|Clear|false','the label does not press Clear');
       clearOffsets.click();check(offsetState()==='2 songs saved|Clear all?|false'&&SongOffsets.count()===2,'first click asks');
+      clearOffsets.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:2}));check(offsetState()==='2 songs saved|Clear all?|false'&&SongOffsets.count()===2,'a double click does not confirm');
+      const held=repeat=>{const event=new KeyboardEvent('keydown',{key:'Enter',repeat,bubbles:true,cancelable:true});clearOffsets.dispatchEvent(event);return event.defaultPrevented};check(!held(false)&&held(true),'a held Enter does not confirm');
       clearOffsets.blur();check(offsetState()==='2 songs saved|Clear|false','blur cancels');
       clearOffsets.focus();clearOffsets.click();SongOffsets.set('song:b','Spicy',3);check(clearOffsets.textContent==='Clear all?','same count keeps the question');
       SongOffsets.set('song:c','Spicy',1);check(offsetState()==='3 songs saved|Clear|false','a changed count cancels');
